@@ -8,7 +8,7 @@
   <meta name="apple-mobile-web-app-title" content="Dieta Mika">
   <title>Dieta de Mika</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🐾</text></svg>">
-  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="styles.css?v=5">
 </head>
 <body>
 
@@ -219,12 +219,12 @@
             </label>
             <label class="block">Duración
               <select id="plan-auto-modo">
-                <option value="max">Larga (máximo de cada fase)</option>
-                <option value="min">Corta (mínimo de cada fase)</option>
+                <option value="max">Larga (máximo)</option>
+                <option value="min">Corta (mínimo)</option>
               </select>
             </label>
           </div>
-          <button type="button" class="btn ghost full" id="btn-plan-auto" style="margin-top:.7rem">✨ Rellenar fechas automáticamente</button>
+          <button type="button" class="btn ghost full" id="btn-plan-auto">✨ Rellenar fechas automáticamente</button>
           <form id="plan-form">
             <div id="plan-filas"></div>
             <button class="btn primary full" type="submit">Guardar plan</button>
@@ -271,6 +271,7 @@
             <button class="btn secondary full" type="submit">Guardar nombre</button>
           </form>
           <button class="btn ghost full" id="btn-logout">Cerrar sesión</button>
+          <p class="hint" id="version"></p>
           <p class="hint">Valores nutricionales aproximados (tablas USDA, alimentos cocidos). Sirven para comparar días; la referencia es la pauta de la veterinaria.</p>
         </article>
       </section>
@@ -287,7 +288,7 @@
   <!-- ============ DIÁLOGO: CACA / VÓMITO ============ -->
   <dialog id="ev-dialog" class="sheet">
     <form id="ev-form">
-      <div class="card-head">
+      <div class="card-head sheet-head">
         <h2 id="ev-titulo">Nueva caca</h2>
         <button type="button" class="icon-btn small" id="ev-cerrar" aria-label="Cerrar">✕</button>
       </div>
@@ -334,12 +335,12 @@
   <!-- ============ DIÁLOGO: CONSULTA ============ -->
   <dialog id="con-dialog" class="sheet">
     <form id="con-form">
-      <div class="card-head">
+      <div class="card-head sheet-head">
         <h2 id="con-titulo-dlg">Consulta</h2>
         <button type="button" class="icon-btn small" id="con-cerrar" aria-label="Cerrar">✕</button>
       </div>
       <div class="chips wrap" id="con-tipo"></div>
-      <div class="chips" id="con-estado" style="margin-top:.6rem"></div>
+      <div class="chips" id="con-estado"></div>
       <div class="two-cols">
         <label class="block">Fecha <input type="date" id="con-fecha" required></label>
         <label class="block">Hora <input type="time" id="con-hora"></label>
@@ -360,21 +361,21 @@
         <p class="label">Valores de la prueba</p>
         <div id="con-valores-filas"></div>
       </div>
-      <button type="button" class="btn ghost small" id="con-add-valor" style="margin-top:.5rem">＋ Añadir valor (ALT, BUN…)</button>
+      <button type="button" class="btn ghost small" id="con-add-valor">＋ Añadir valor (ALT, BUN…)</button>
 
       <div class="two-cols">
         <label class="block">Peso (kg) <input type="number" id="con-peso" step="0.01" min="0" inputmode="decimal"></label>
         <label class="block">Próxima revisión <input type="date" id="con-proxima"></label>
       </div>
 
-      <p class="label" style="margin-top:.9rem">Archivos (informes, resultados, fotos)</p>
+      <p class="label">Archivos (informes, resultados, fotos)</p>
       <div id="con-adjuntos"></div>
-      <label class="btn ghost small file-btn" style="margin-top:.5rem">📎 Adjuntar archivos
+      <label class="btn ghost small file-btn">📎 Adjuntar archivos
         <input type="file" id="con-archivos" accept="application/pdf,image/*" multiple hidden>
       </label>
 
-      <button class="btn primary full" type="submit" id="con-guardar" style="margin-top:1rem">Guardar</button>
-      <button type="button" class="btn ghost full hidden" id="con-ir-dia" style="margin-top:.5rem">📅 Ver registros de ese día</button>
+      <button class="btn primary full" type="submit" id="con-guardar">Guardar</button>
+      <button type="button" class="btn ghost full hidden" id="con-ir-dia">📅 Ver registros de ese día</button>
       <button type="button" class="btn ghost full danger hidden" id="con-borrar">🗑️ Borrar consulta</button>
       <p class="hint" id="con-autor"></p>
     </form>
@@ -388,6 +389,16 @@
 
   <div id="toast" class="toast"></div>
 
-  <script type="module" src="app.js"></script>
+  <script type="module" src="app.js?v=5"></script>
+  <script>
+    // Si la app no arranca (falta un fichero, caché antigua...), avisar en vez de quedarse en blanco
+    setTimeout(function () {
+      if (window.__appOk) return;
+      document.body.innerHTML = '<div class="login"><div class="login-card"><div class="logo">⚠️</div><h1>No se pudo cargar la app</h1>' +
+        '<p class="muted">Comprueba que en GitHub están todos los ficheros: index.html, styles.css, app.js, datos.js, informe.js, consultas.js y config.js. ' +
+        'Después recarga la página (o ábrela en una pestaña de incógnito).</p>' +
+        '<button class="btn primary full" onclick="location.reload()">Recargar</button></div></div>';
+    }, 8000);
+  </script>
 </body>
 </html>
