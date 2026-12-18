@@ -173,3 +173,48 @@ export function textoFase(info) {
   if (info.antesDelPlan) return `Antes del plan · empieza el ${fechaCorta(info.empieza)}`;
   return `${F.titulo} · fuera de las fechas del plan`;
 }
+
+/* =====================================================================
+   CONSULTAS Y PRUEBAS
+   ===================================================================== */
+export const TIPOS_CONSULTA = {
+  veterinario:   { txt: 'Veterinario',   emoji: '🩺' },
+  nutricionista: { txt: 'Nutricionista', emoji: '🥗' },
+  analitica:     { txt: 'Analítica',     emoji: '🧪' },
+  imagen:        { txt: 'Imagen (rx/eco)', emoji: '📷' },
+  urgencia:      { txt: 'Urgencia / hospital', emoji: '🚑' },
+  otro:          { txt: 'Otro',          emoji: '📌' },
+};
+export const ESTADOS_CONSULTA = { programada: 'Programada', realizada: 'Realizada', cancelada: 'Cancelada' };
+
+// "1.000" -> 1000 · "0,57" -> 0.57 · ">1.000" -> 1000 · "<0,4" -> 0.4
+export function parseNum(v) {
+  let t = String(v ?? '').replace(/[<>≤≥~*\s]/g, '').replace(/[^\d.,-]/g, '');
+  if (!t) return null;
+  if (/^\d{1,3}(\.\d{3})+(,\d+)?$/.test(t)) t = t.replace(/\./g, '').replace(',', '.');
+  else t = t.replace(',', '.');
+  const n = parseFloat(t);
+  return Number.isFinite(n) ? n : null;
+}
+// "0–153", "3,75 – 10,396", "0-88" -> [min, max]
+export function parseRango(ref) {
+  const partes = String(ref ?? '').split(/\s*[–—-]\s*/).filter((x) => x.trim() !== '');
+  if (partes.length !== 2) return null;
+  const a = parseNum(partes[0]), b = parseNum(partes[1]);
+  return a === null || b === null ? null : [a, b];
+}
+// 'alto' | 'bajo' | 'ok' | null
+export function estadoValor(v) {
+  const r = parseRango(v.ref);
+  const n = parseNum(v.valor);
+  if (!r || n === null) return null;
+  const txt = String(v.valor);
+  if (n > r[1] || (txt.includes('>') && n >= r[1])) return 'alto';
+  if (n < r[0] || (txt.includes('<') && n <= r[0] && r[0] > 0)) return 'bajo';
+  return 'ok';
+}
+export const claveParam = (p) => String(p || '').trim().toUpperCase().replace(/\s+/g, ' ');
+export function tamano(bytes) {
+  if (!bytes) return '';
+  return bytes > 1048576 ? `${fmt(bytes / 1048576)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
+}
