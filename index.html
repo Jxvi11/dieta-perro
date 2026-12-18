@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#faf6f0">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Dieta Mika">
+  <title>Dieta de Mika</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🐾</text></svg>">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+  <!-- ============ LOGIN ============ -->
+  <section id="login" class="login hidden">
+    <div class="login-card">
+      <div class="logo">🐾</div>
+      <h1>Dieta de Mika</h1>
+      <p class="muted">Registro compartido de comidas y seguimiento</p>
+      <form id="login-form">
+        <label>Email
+          <input type="email" id="login-email" autocomplete="username" required>
+        </label>
+        <label>Contraseña
+          <input type="password" id="login-pass" autocomplete="current-password" required>
+        </label>
+        <button class="btn primary full" type="submit">Entrar</button>
+        <p id="login-error" class="error"></p>
+      </form>
+    </div>
+  </section>
+
+  <!-- ============ APP ============ -->
+  <div id="app" class="hidden">
+    <header class="topbar">
+      <div>
+        <h1>Mika <span class="paw">🐾</span></h1>
+        <p id="fase-badge" class="badge">Fase 1</p>
+      </div>
+      <div id="sync" class="sync" title="Sincronizado">●</div>
+    </header>
+
+    <main>
+      <!-- ---------- HOY ---------- -->
+      <section id="view-hoy" class="view">
+        <div class="date-nav">
+          <button class="icon-btn" id="dia-prev" aria-label="Día anterior">‹</button>
+          <div class="date-label">
+            <strong id="fecha-texto">Hoy</strong>
+            <input type="date" id="fecha-input">
+          </div>
+          <button class="icon-btn" id="dia-next" aria-label="Día siguiente">›</button>
+        </div>
+
+        <div id="alerta" class="alerta hidden"></div>
+
+        <article class="card">
+          <div class="card-head">
+            <h2>Total del día</h2>
+            <span id="fase-dia" class="chip"></span>
+          </div>
+          <div id="resumen-nutri" class="nutri-row"></div>
+          <div id="progreso"></div>
+          <p class="hint">Pesos siempre en cocinado. No hace falta precisión absoluta, pero sin pasarse.</p>
+        </article>
+
+        <article class="card">
+          <div class="card-head">
+            <h2 id="form-titulo">Registrar toma</h2>
+            <button class="btn ghost small hidden" id="cancelar-edicion" type="button">Cancelar</button>
+          </div>
+          <form id="toma-form">
+            <div class="chips" id="toma-chips"></div>
+            <div id="ingredientes-form" class="ing-grid"></div>
+            <div class="row-btns">
+              <button type="button" class="btn ghost small" id="btn-sugerido">✨ Rellenar sugerido</button>
+              <button type="button" class="btn ghost small" id="btn-extra">＋ Otro ingrediente</button>
+            </div>
+            <div id="extra-select" class="hidden">
+              <select id="extra-ing"></select>
+            </div>
+            <label class="block">Notas
+              <input type="text" id="toma-notas" placeholder="Ej.: se dejó un poco de patata">
+            </label>
+            <div class="nutri-preview" id="toma-preview"></div>
+            <button class="btn primary full" type="submit" id="btn-guardar-toma">Guardar toma</button>
+          </form>
+        </article>
+
+        <article class="card">
+          <h2>Tomas registradas</h2>
+          <div id="lista-tomas"></div>
+        </article>
+
+        <article class="card">
+          <h2>Seguimiento del día</h2>
+          <form id="seg-form">
+            <p class="label">Heces</p>
+            <div class="chips wrap" id="heces-chips"></div>
+            <div class="checks">
+              <label class="check"><input type="checkbox" id="seg-moco"> Moco</label>
+              <label class="check"><input type="checkbox" id="seg-vomitos"> Vómitos</label>
+              <label class="check hidden" id="wrap-protector"><input type="checkbox" id="seg-protector"> Protector hepático dado</label>
+            </div>
+            <p class="label">Apetito</p>
+            <div class="chips" id="apetito-chips"></div>
+            <label class="block">Peso (kg, opcional)
+              <input type="number" id="seg-peso" step="0.01" min="0" inputmode="decimal" placeholder="5,20">
+            </label>
+            <label class="block">Notas
+              <textarea id="seg-notas" rows="2" placeholder="Energía, paseos, gestos de tragar, hierba..."></textarea>
+            </label>
+            <button class="btn secondary full" type="submit">Guardar seguimiento</button>
+            <p class="hint" id="seg-autor"></p>
+          </form>
+        </article>
+      </section>
+
+      <!-- ---------- HISTORIAL ---------- -->
+      <section id="view-historial" class="view hidden">
+        <article class="card">
+          <div class="card-head">
+            <h2>Últimos 30 días</h2>
+            <button class="btn ghost small" id="btn-csv">⬇ CSV</button>
+          </div>
+          <div id="grafico"></div>
+          <div id="lista-historial"></div>
+        </article>
+      </section>
+
+      <!-- ---------- PLAN ---------- -->
+      <section id="view-plan" class="view hidden">
+        <article class="card">
+          <h2>Fase actual</h2>
+          <form id="fase-form" class="fase-form">
+            <label>Fase
+              <select id="fase-select"></select>
+            </label>
+            <label>Empezó el
+              <input type="date" id="fase-inicio">
+            </label>
+            <button class="btn primary full" type="submit">Guardar fase</button>
+          </form>
+        </article>
+        <div id="plan-fases"></div>
+        <article class="card">
+          <h2>Normas generales</h2>
+          <ul class="normas">
+            <li>3 tomas al día, evitando tomas grandes.</li>
+            <li>Sin snacks, suplementos ni grasas no indicadas. Nada crudo.</li>
+            <li>Cocinado hervido; aprovechar el caldo.</li>
+            <li>Servir templado. Calentar con agua, nunca con aceite.</li>
+            <li>Nevera 3–4 días; el resto al congelador.</li>
+          </ul>
+        </article>
+        <article class="card">
+          <h2>Dieta de rescate</h2>
+          <ul class="normas">
+            <li><b>Diarrea líquida:</b> ayuno mínimo 8 h. Después solo sopa de moro (400–600 g de zanahoria cocida) en 4–5 tomas. Si mejora, al día siguiente ½ dieta sin vísceras + ½ de la sopa.</li>
+            <li><b>Heces blandas:</b> pollo 100–150 g + sopa de moro 200–250 g, 1–2 días, y volver poco a poco.</li>
+            <li><b>Vómitos:</b> ayuno + dieta de rescate en tomas pequeñas. Si sigue vomitando, a la clínica.</li>
+          </ul>
+        </article>
+        <article class="card">
+          <h2>Tu cuenta</h2>
+          <form id="nombre-form" class="fase-form">
+            <label>Tu nombre (aparece en los registros)
+              <input type="text" id="nombre-input" maxlength="30">
+            </label>
+            <button class="btn secondary full" type="submit">Guardar nombre</button>
+          </form>
+          <button class="btn ghost full" id="btn-logout">Cerrar sesión</button>
+          <p class="hint">Valores nutricionales aproximados (tablas USDA, alimentos cocidos). Sirven para comparar días; la referencia es la pauta de la veterinaria.</p>
+        </article>
+      </section>
+    </main>
+
+    <nav class="bottom-nav">
+      <button data-view="hoy" class="active"><span>🍽️</span>Hoy</button>
+      <button data-view="historial"><span>📈</span>Historial</button>
+      <button data-view="plan"><span>📋</span>Plan</button>
+    </nav>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
