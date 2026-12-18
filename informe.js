@@ -2,6 +2,7 @@
 import {
   INGREDIENTES, FASES, CONSISTENCIA, APETITO, nutricion, totales, rango, rangoTxt, unidadDe,
   fmt, hhmm, sumarDias, hoyISO, fechaLarga, detalleEvento, objetivoMin, faseDeFecha,
+  TIPOS_CONSULTA, ESTADOS_CONSULTA, estadoValor, fechaCorta,
 } from './datos.js';
 
 const PDF_LIB_URL = 'https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/+esm';
@@ -206,17 +207,23 @@ export async function generarInforme(sb, { desde, hasta, titulo, conFotos = true
   const { PDFDocument, StandardFonts } = lib;
 
   progreso('Cargando registros…');
-  const [c, e, s, pl] = await Promise.all([
+  const [c, e, s, pl, cs] = await Promise.all([
     sb.from('comidas').select('*').gte('fecha', desde).lte('fecha', hasta).order('fecha').order('toma').order('hora'),
     sb.from('eventos').select('*').gte('fecha', desde).lte('fecha', hasta).order('fecha').order('hora'),
     sb.from('seguimiento').select('*').gte('fecha', desde).lte('fecha', hasta).order('fecha'),
     sb.from('plan_fases').select('*').order('inicio'),
+    sb.from('consultas').select('*').gte('fecha', desde).lte('fecha', hasta).order('fecha').order('hora'),
   ]);
-  for (const r of [c, e, s, pl]) if (r.error) throw r.error;
-  const comidas = c.data, eventos = e.data, segs = s.data, plan = pl.data;
+  for (const r of [c, e, s, pl, cs]) if (r.error) throw r.error;
+  const comidas = c.data, eventos = e.data, segs = s.data, plan = pl.data, consultas = cs.data;
+  let adjuntos = [];
+  if (consultas.length) {
+    const r = await sb.from('adjuntos').select('consulta_id,nombre').in('consulta_id', consultas.map((x) => x.id));
+    if (!r.error) adjuntos = r.data;
+  }
 
   // Días futuros solo si ya tienen algo registrado
-  const conDatos = new Set([...comidas, ...eventos, ...segs].map((x) => x.fecha));
+  const conDatos = new Set([...comidas, ...eventos, ...segs, ...consultas].map((x) => x.fecha));
   const hoy = hoyISO();
   const dias = [];
   for (let f = desde; f <= hasta; f = sumarDias(f, 1)) if (f <= hoy || conDatos.has(f)) dias.push(f);
@@ -350,6 +357,34 @@ export async function generarInforme(sb, { desde, hasta, titulo, conFotos = true
     { size: 8 },
   );
 
+  /* ---------- Consultas y pruebas ---------- */
+  if (consultas.length) {
+    L.titulo('Consultas y pruebas del periodo');
+    for (const k of consultas) {
+      const T = TIPOS_CONSULTA[k.tipo] || TIPOS_CONSULTA.otro;
+      L.espacio(40);
+      L.texto(`${fechaCorta(k.fecha)}${k.hora ? ' ' + hhmm(k.hora) : ''} · ${T.txt} · ${k.titulo}${k.estado !== 'realizada' ? ' (' + ESTADOS_CONSULTA[k.estado].toLowerCase() + ')' : ''}`, { size: 10, bold: true, after: 1 });
+      const meta = [k.profesional, k.centro, k.peso != null ? `peso ${fmt(k.peso, 2)} kg` : null, k.proxima ? `próxima revisión: ${fechaCorta(k.proxima)}` : null].filter(Boolean).join(' · ');
+      if (meta) L.texto(meta, { size: 8.5, color: C.gris });
+      if (k.resumen) L.texto(k.resumen, { size: 9 });
+      if (k.indicaciones) L.texto(`Indicaciones: ${k.indicaciones}`, { size: 9 });
+      if (k.valores?.length) {
+        L.y -= 3;
+        L.tabla(
+          [{ t: 'Parámetro', w: 0.3 }, { t: 'Resultado', w: 0.18, align: 'right' }, { t: 'Unidad', w: 0.15 }, { t: 'Referencia', w: 0.22 }, { t: '', w: 0.15 }],
+          k.valores.map((v) => {
+            const est = estadoValor(v);
+            return [v.param, v.valor, v.unidad || '', v.ref || '', est === 'alto' ? 'ALTO' : est === 'bajo' ? 'BAJO' : ''];
+          }),
+          { size: 8 },
+        );
+      }
+      const adj = adjuntos.filter((a) => a.consulta_id === k.id).map((a) => a.nombre);
+      if (adj.length) L.texto(`Adjuntos (en la app): ${adj.join(', ')}`, { size: 8.5, color: C.gris });
+      L.y -= 6;
+    }
+  }
+
   /* ---------- Detalle por día ---------- */
   L.nuevaPagina();
   L.texto('Detalle por día', { size: 15, bold: true, color: C.primario, after: 2 });
@@ -359,6 +394,10 @@ export async function generarInforme(sb, { desde, hasta, titulo, conFotos = true
     const fase = faseInfo[f].fase;
     L.bandaDia(`${fechaLarga(f)}${fase ? '  ·  ' + faseTxt(f) : ''}`);
 
+    const consDia = consultas.filter((k) => k.fecha === f);
+    if (consDia.length) {
+      L.texto(`Consultas: ${consDia.map((k) => `${(TIPOS_CONSULTA[k.tipo] || TIPOS_CONSULTA.otro).txt} · ${k.titulo}`).join(' | ')} (detalle arriba)`, { size: 9, color: C.verde, after: 2 });
+    }
     if (!d.comidas.length && !d.eventos.length && !d.seg) {
       L.texto('Sin registros este día.', { size: 9, color: C.gris });
       continue;
