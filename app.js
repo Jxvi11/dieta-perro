@@ -4,6 +4,7 @@ import {
   INGREDIENTES, FASES, CONSISTENCIA, COLORES, CONTENIDO_VOMITO, APETITO, TOMAS,
   num, r1, hhmm, hoyISO, horaAhora, sumarDias, diffDias, lunesDe, finDeMes, fechaBonita,
   rango, rangoTxt, unidadDe, objetivoMin, nutricion, totales, detalleEvento,
+  COLOR_FASE, faseDeFecha, planAutomatico, textoFase, fechaCorta,
 } from './datos.js';
 import { generarInforme } from './informe.js';
 
@@ -15,7 +16,8 @@ const sb = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 const state = {
   user: null,
   fecha: hoyISO(),
-  ajustes: { fase: 1, fase_inicio: '2026-12-19' },
+  plan: [],
+  calMes: hoyISO().slice(0, 7),
   comidas: [],
   eventos: [],
   seg: null,
@@ -35,8 +37,12 @@ let segEditando = false;
 const $ = (s) => document.querySelector(s);
 const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-function faseDelDia(comidas) {
-  return comidas.length ? comidas[comidas.length - 1].fase : state.ajustes.fase;
+// Fase planificada para una fecha y fase realmente usada ese día
+function infoFase(f = state.fecha) {
+  return faseDeFecha(state.plan, f);
+}
+function faseEfectiva() {
+  return state.seg?.fase_hecha ?? infoFase().fase;
 }
 function nombreUsuario() {
   const u = state.user;
@@ -157,17 +163,17 @@ async function entrarApp() {
     prepararUI();
     suscribirTiempoReal();
   }
-  await cargarAjustes();
+  await cargarPlan();
   await cargarDia();
 }
 
 /* =====================================================================
    CARGA DE DATOS
    ===================================================================== */
-async function cargarAjustes() {
-  const { data, error } = await sb.from('ajustes').select('*').eq('id', 1).maybeSingle();
+async function cargarPlan() {
+  const { data, error } = await sb.from('plan_fases').select('*').order('inicio');
   if (error) return errorMsg(error);
-  if (data) state.ajustes = data;
+  state.plan = data || [];
   pintarCabecera();
   pintarPlan();
 }
@@ -200,7 +206,7 @@ function suscribirTiempoReal() {
     .on('postgres_changes', { event: '*', schema: 'public', table: 'comidas' }, recargar)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'eventos' }, recargar)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'seguimiento' }, () => { if (!segEditando) recargar(); })
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'ajustes' }, () => cargarAjustes().then(cargarDia))
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'plan_fases' }, () => cargarPlan().then(cargarDia))
     .subscribe((status) => $('#sync').classList.toggle('off', status !== 'SUBSCRIBED'));
 }
 
@@ -208,14 +214,54 @@ function suscribirTiempoReal() {
    CABECERA
    ===================================================================== */
 function pintarCabecera() {
-  const { fase, fase_inicio } = state.ajustes;
-  const F = FASES[fase];
-  const dia = diffDias(fase_inicio, hoyISO()) + 1;
-  let txt = F.titulo;
-  if (dia >= 1) txt += ` · día ${dia}`;
-  else txt += ` · empieza ${fechaBonita(fase_inicio).toLowerCase()}`;
-  if (dia > F.dur[1] && FASES[fase + 1]) txt += ' · ¿pasar a la siguiente?';
+  const i = infoFase(hoyISO());
+  const F = FASES[i.fase];
+  let txt;
+  if (i.sinPlan) txt = 'Sin plan de fases';
+  else if (i.antesDelPlan) txt = `Fase ${i.fase} · empieza ${fechaBonita(i.empieza).toLowerCase()}`;
+  else if (i.enPlan) txt = `${F.titulo} · día ${i.dia} de ${i.total}`;
+  else txt = `${F.titulo} · plan terminado`;
   $('#fase-badge').textContent = txt;
+  $('#fase-badge').style.background = i.antesDelPlan || i.sinPlan ? '' : COLOR_FASE[i.fase];
+  $('#fase-badge').style.color = i.antesDelPlan || i.sinPlan ? '' : '#2f2a25';
+}
+
+function pintarFaseDia() {
+  const i = infoFase();
+  const hecha = state.seg?.fase_hecha ?? null;
+  const ef = faseEfectiva();
+  $('#fase-dia-card').style.setProperty('--fase-color', COLOR_FASE[ef]);
+  $('#fase-dia-plan').textContent = 'Plan: ' + textoFase(i);
+  $('#fase-hecha-chips').innerHTML = Object.entries(FASES).map(([k, F]) => {
+    const n = +k;
+    const activa = hecha ? n === hecha : n === i.fase;
+    return `<button type="button" data-fase-hecha="${n}" class="${activa ? 'active' : ''} ${n === i.fase ? 'plan' : ''}"
+      style="${activa ? `background:${COLOR_FASE[n]};border-color:${COLOR_FASE[n]};color:#2f2a25` : ''}">${n === 6 ? 'Protector' : F.titulo}</button>`;
+  }).join('');
+  const est = $('#fase-dia-estado');
+  if (hecha && hecha !== i.fase) { est.textContent = `Hecha: ${FASES[hecha].titulo} ≠ plan`; est.className = 'chip aviso'; }
+  else if (hecha) { est.textContent = '✓ Según plan'; est.className = 'chip ok'; }
+  else { est.textContent = 'Según plan'; est.className = 'chip'; }
+}
+
+async function marcarFaseHecha(n) {
+  const i = infoFase();
+  const actual = state.seg?.fase_hecha ?? null;
+  // Tocar la fase ya marcada la desmarca (vuelve a la del plan)
+  const nueva = actual === n ? null : n;
+  const fase = nueva ?? i.fase;
+  const { error } = await sb.from('seguimiento').upsert(
+    { fecha: state.fecha, fase_hecha: nueva, autor: nombreUsuario(), updated_at: new Date().toISOString() },
+    { onConflict: 'fecha' },
+  );
+  if (error) return errorMsg(error);
+  // Las tomas de ese día pasan a la fase hecha
+  if (state.comidas.some((c) => c.fase !== fase)) {
+    const r = await sb.from('comidas').update({ fase }).eq('fecha', state.fecha);
+    if (r.error) return errorMsg(r.error);
+  }
+  toast(`${FASES[fase].titulo} para ${fechaBonita(state.fecha).toLowerCase()} ✓`);
+  cargarDia();
 }
 
 /* =====================================================================
@@ -225,7 +271,8 @@ function pintarHoy() {
   $('#fecha-texto').textContent = fechaBonita(state.fecha);
   $('#fecha-input').value = state.fecha;
 
-  const fase = faseDelDia(state.comidas);
+  pintarFaseDia();
+  const fase = faseEfectiva();
   const F = FASES[fase];
   $('#fase-dia').textContent = `${F.titulo} · ${state.comidas.length}/3 tomas`;
 
@@ -268,8 +315,8 @@ function pintarHoy() {
 
 /* ---------- Tomas ---------- */
 function faseFormulario() {
-  if (state.editId) return state.comidas.find((c) => c.id === state.editId)?.fase ?? state.ajustes.fase;
-  return faseDelDia(state.comidas);
+  if (state.editId) return state.comidas.find((c) => c.id === state.editId)?.fase ?? faseEfectiva();
+  return faseEfectiva();
 }
 
 function pintarFormToma() {
@@ -529,7 +576,7 @@ function pintarSeguimiento() {
     $('#seg-peso').value = s.peso ?? '';
     $('#seg-notas').value = s.notas ?? '';
   }
-  const conProtector = FASES[faseDelDia(state.comidas)].protector || FASES[state.ajustes.fase].protector || s.protector;
+  const conProtector = FASES[faseEfectiva()].protector || s.protector;
   $('#wrap-protector').classList.toggle('hidden', !conProtector);
   $('#btn-borrar-seg').classList.toggle('hidden', !state.seg);
   $('#seg-autor').textContent = state.seg ? `Último cambio: ${state.seg.autor || ''} · ${new Date(state.seg.updated_at).toLocaleString('es-ES', { dateStyle: 'short', timeStyle: 'short' })}` : '';
@@ -592,7 +639,7 @@ async function cargarHistorial() {
     const vm = d.eventos.filter((e) => e.tipo === 'vomito').length;
     const cons = hz.map((e) => e.consistencia).filter(Boolean);
     const extra = [
-      d.comidas[0] ? FASES[d.comidas[0].fase]?.titulo : null,
+      FASES[d.seg?.fase_hecha ?? (d.comidas[0]?.fase || faseDeFecha(state.plan, f).fase)]?.titulo,
       `${new Set(d.comidas.map((x) => x.toma)).size} tomas`,
       hz.length ? `${hz.length} 💩${cons.length ? ' (peor: ' + CONSISTENCIA[Math.min(...cons)].txt.toLowerCase() + ')' : ''}` : null,
       hz.some((e) => e.moco) ? 'moco' : null,
@@ -677,14 +724,15 @@ async function crearInforme() {
   $('#inf-listo').classList.add('hidden');
   state.informe.resultado = null;
   try {
-    const { bytes, nombre } = await generarInforme(sb, {
+    const { bytes, nombre, fotos, fotosFallidas } = await generarInforme(sb, {
       ...p,
       conFotos: $('#inf-fotos').checked,
       progreso: (t) => ($('#inf-estado').textContent = t),
     });
     const blob = new Blob([bytes], { type: 'application/pdf' });
     state.informe.resultado = { blob, nombre };
-    $('#inf-estado').textContent = `✅ ${nombre} (${Math.max(1, Math.round(blob.size / 1024))} KB)`;
+    $('#inf-estado').textContent = `✅ ${nombre} · ${fotos} foto${fotos === 1 ? '' : 's'} · ${Math.max(1, Math.round(blob.size / 1024))} KB`
+      + (fotosFallidas ? ` · ⚠️ ${fotosFallidas} foto(s) no se pudieron descargar` : '');
     $('#inf-listo').classList.remove('hidden');
     const archivo = new File([blob], nombre, { type: 'application/pdf' });
     $('#inf-compartir').classList.toggle('hidden', !(navigator.canShare && navigator.canShare({ files: [archivo] })));
@@ -701,10 +749,10 @@ async function crearInforme() {
    PLAN
    ===================================================================== */
 function pintarPlan() {
-  const { fase, fase_inicio } = state.ajustes;
-  $('#fase-select').innerHTML = Object.entries(FASES).map(([k, F]) => `<option value="${k}" ${+k === fase ? 'selected' : ''}>${F.titulo} (${F.durTxt})</option>`).join('');
-  $('#fase-inicio').value = fase_inicio;
+  const hoyInfo = infoFase(hoyISO());
   $('#nombre-input').value = nombreUsuario();
+  if (!$('#plan-auto-inicio').value) $('#plan-auto-inicio').value = state.plan[0]?.inicio || '2026-12-19';
+  pintarFilasPlan(state.plan);
 
   $('#plan-fases').innerHTML = Object.entries(FASES).map(([k, F]) => {
     const filas = [...Object.entries(F.objetivo), ...Object.entries(F.opcionales || {})].map(([ing, obj]) => {
@@ -713,12 +761,99 @@ function pintarPlan() {
       return `<tr><td>${I.emoji} ${I.nombre}${op}</td><td>${rangoTxt(obj, unidadDe(ing))}</td></tr>`;
     }).join('');
     const n = nutricion(objetivoMin(F));
-    return `<article class="card fase-card ${+k === fase ? 'actual' : ''}">
-      <div class="card-head"><h2>${F.titulo}</h2><span class="chip">${F.durTxt}</span></div>
+    const p = state.plan.find((x) => x.fase === +k);
+    const fechas = p ? `${fechaCorta(p.inicio)} – ${fechaCorta(p.fin)}` : F.durTxt;
+    return `<article class="card fase-card ${hoyInfo.enPlan && +k === hoyInfo.fase ? 'actual' : ''}">
+      <div class="card-head"><h2><span class="dot-fase" style="background:${COLOR_FASE[k]}"></span>${F.titulo}</h2><span class="chip">${fechas}</span></div>
       <table>${filas}</table>
-      <p class="hint">≈ ${Math.round(n.kcal)} kcal · ${n.grasa} g grasa al día · repartir en 3 tomas</p>
+      <p class="hint">≈ ${Math.round(n.kcal)} kcal · ${n.grasa} g grasa al día · repartir en 3 tomas · duración pautada: ${F.durTxt}</p>
       <ul>${F.notas.map((x) => `<li>${x}</li>`).join('')}</ul></article>`;
   }).join('');
+  if (state.vista === 'plan') pintarCalendario();
+}
+
+function pintarFilasPlan(plan) {
+  $('#plan-filas').innerHTML = Object.entries(FASES).map(([k, F]) => {
+    const p = plan.find((x) => x.fase === +k) || {};
+    const dias = p.inicio && p.fin ? diffDias(p.inicio, p.fin) + 1 : null;
+    return `<div class="plan-fila" data-fase="${k}">
+      <div class="plan-nombre"><span><span class="dot-fase" style="background:${COLOR_FASE[k]}"></span>${F.titulo}</span>
+        <small>${dias ? `${dias} día${dias > 1 ? 's' : ''} · ` : ''}pauta: ${F.durTxt}</small></div>
+      <label>Inicio <input type="date" data-plan="inicio" value="${p.inicio || ''}"></label>
+      <label>Fin <input type="date" data-plan="fin" value="${p.fin || ''}"></label>
+    </div>`;
+  }).join('');
+  const ult = [...plan].sort((a, b) => a.fin.localeCompare(b.fin)).pop();
+  $('#plan-resumen').textContent = ult ? `El plan termina el ${fechaCorta(ult.fin)}. Después: analítica de ALT y revisión.` : 'Aún no hay plan guardado.';
+}
+
+function leerFilasPlan() {
+  return [...document.querySelectorAll('#plan-filas .plan-fila')].map((el) => ({
+    fase: +el.dataset.fase,
+    inicio: el.querySelector('[data-plan="inicio"]').value,
+    fin: el.querySelector('[data-plan="fin"]').value,
+  }));
+}
+
+async function guardarPlan(e) {
+  e.preventDefault();
+  const filas = leerFilasPlan();
+  const completas = filas.filter((f) => f.inicio && f.fin);
+  const malas = filas.filter((f) => (f.inicio && !f.fin) || (!f.inicio && f.fin) || (f.inicio && f.fin && f.fin < f.inicio));
+  if (malas.length) return toast(`Revisa las fechas de ${malas.map((f) => FASES[f.fase].titulo).join(', ')}`);
+  const ord = [...completas].sort((a, b) => a.inicio.localeCompare(b.inicio));
+  for (let i = 1; i < ord.length; i++) {
+    if (ord[i].inicio <= ord[i - 1].fin && !confirm(`${FASES[ord[i - 1].fase].titulo} y ${FASES[ord[i].fase].titulo} se solapan. ¿Guardar igualmente?`)) return;
+  }
+  const ahora = new Date().toISOString();
+  if (completas.length) {
+    const { error } = await sb.from('plan_fases').upsert(completas.map((f) => ({ ...f, updated_at: ahora })), { onConflict: 'fase' });
+    if (error) return errorMsg(error);
+  }
+  const vacias = filas.filter((f) => !f.inicio && !f.fin).map((f) => f.fase);
+  if (vacias.length) {
+    const { error } = await sb.from('plan_fases').delete().in('fase', vacias);
+    if (error) return errorMsg(error);
+  }
+  toast('Plan guardado ✓');
+  await cargarPlan();
+  cargarDia();
+}
+
+async function pintarCalendario() {
+  const mes = state.calMes;
+  const [y, m] = mes.split('-').map(Number);
+  const desde = `${mes}-01`;
+  const hasta = finDeMes(mes);
+  $('#cal-titulo').textContent = new Date(y, m - 1, 15).toLocaleDateString('es-ES', { month: 'long', year: 'numeric' });
+
+  const [c, ev, s] = await Promise.all([
+    sb.from('comidas').select('fecha').gte('fecha', desde).lte('fecha', hasta),
+    sb.from('eventos').select('fecha').gte('fecha', desde).lte('fecha', hasta),
+    sb.from('seguimiento').select('fecha,fase_hecha').gte('fecha', desde).lte('fecha', hasta),
+  ]);
+  for (const r of [c, ev, s]) if (r.error) return errorMsg(r.error);
+  if (mes !== state.calMes) return;
+  const conDatos = new Set([...c.data, ...ev.data].map((x) => x.fecha));
+  const hechas = Object.fromEntries(s.data.filter((x) => x.fase_hecha).map((x) => [x.fecha, x.fase_hecha]));
+
+  const offset = (new Date(y, m - 1, 1).getDay() + 6) % 7;
+  const nDias = +hasta.slice(8);
+  const hoy = hoyISO();
+  let html = ['L', 'M', 'X', 'J', 'V', 'S', 'D'].map((d) => `<div class="dow">${d}</div>`).join('');
+  html += '<button class="vacio" disabled></button>'.repeat(offset);
+  for (let d = 1; d <= nDias; d++) {
+    const f = `${mes}-${String(d).padStart(2, '0')}`;
+    const info = faseDeFecha(state.plan, f);
+    const hecha = hechas[f];
+    const fase = hecha ?? (info.enPlan ? info.fase : null);
+    const cls = [f === hoy ? 'hoy' : '', hecha && info.enPlan && hecha !== info.fase ? 'distinta' : ''].join(' ');
+    const titulo = `${f}${info.enPlan ? ' · plan: ' + FASES[info.fase].titulo : ''}${hecha ? ' · hecha: ' + FASES[hecha].titulo : ''}`;
+    html += `<button class="${cls}" data-cal="${f}" title="${titulo}" style="${fase ? `background:${COLOR_FASE[fase]}` : ''}">${d}${conDatos.has(f) ? '<span class="reg">●</span>' : ''}</button>`;
+  }
+  $('#cal').innerHTML = html;
+  $('#cal-leyenda').innerHTML = Object.entries(FASES).map(([k, F]) =>
+    `<span><span class="dot-fase" style="background:${COLOR_FASE[k]}"></span>${F.titulo}</span>`).join('');
 }
 
 /* =====================================================================
@@ -730,6 +865,7 @@ function cambiarVista(v) {
   document.querySelectorAll('.bottom-nav button').forEach((b) => b.classList.toggle('active', b.dataset.view === v));
   window.scrollTo({ top: 0 });
   if (v === 'historial') { pintarInforme(); cargarHistorial(); }
+  if (v === 'plan') pintarCalendario();
 }
 
 function irAFecha(f) {
@@ -791,7 +927,7 @@ function prepararUI() {
     const editando = state.editId;
     const res = editando
       ? await sb.from('comidas').update(fila).eq('id', editando)
-      : await sb.from('comidas').insert({ ...fila, fase: state.ajustes.fase, autor: nombreUsuario() });
+      : await sb.from('comidas').insert({ ...fila, fase: faseEfectiva(), autor: nombreUsuario() });
     btn.disabled = false;
     if (res.error) return errorMsg(res.error);
 
@@ -921,7 +1057,7 @@ function prepararUI() {
     cargarDia();
   });
   $('#btn-borrar-seg').addEventListener('click', async () => {
-    if (!state.seg || !confirm('¿Borrar el resumen de este día (apetito, peso, notas)?')) return;
+    if (!state.seg || !confirm('¿Borrar el resumen de este día (apetito, peso, notas y fase hecha)?')) return;
     const { error } = await sb.from('seguimiento').delete().eq('fecha', state.fecha);
     if (error) return errorMsg(error);
     segEditando = false;
@@ -966,14 +1102,46 @@ function prepararUI() {
   });
 
   /* ---------- Plan ---------- */
-  $('#fase-form').addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const fila = { id: 1, fase: +$('#fase-select').value, fase_inicio: $('#fase-inicio').value || hoyISO(), updated_at: new Date().toISOString() };
-    const { error } = await sb.from('ajustes').upsert(fila);
-    if (error) return errorMsg(error);
-    toast(`${FASES[fila.fase].titulo} guardada ✓`);
-    await cargarAjustes();
-    cargarDia();
+  $('#btn-plan-auto').addEventListener('click', () => {
+    const inicio = $('#plan-auto-inicio').value;
+    if (!inicio) return toast('Elige la fecha de inicio');
+    pintarFilasPlan(planAutomatico(inicio, $('#plan-auto-modo').value));
+    toast('Fechas rellenadas. Revisa y pulsa "Guardar plan"');
+  });
+  $('#plan-filas').addEventListener('change', (e) => {
+    // Actualizar los días de esa fila y, si cambia el fin, proponer el inicio de la siguiente
+    const fila = e.target.closest('.plan-fila');
+    if (!fila) return;
+    const ini = fila.querySelector('[data-plan="inicio"]').value;
+    const fin = fila.querySelector('[data-plan="fin"]').value;
+    const F = FASES[fila.dataset.fase];
+    const dias = ini && fin && fin >= ini ? diffDias(ini, fin) + 1 : null;
+    fila.querySelector('small').textContent = `${dias ? `${dias} día${dias > 1 ? 's' : ''} · ` : ''}pauta: ${F.durTxt}`;
+    const sig = fila.nextElementSibling;
+    if (e.target.dataset.plan === 'fin' && fin && sig && !sig.querySelector('[data-plan="inicio"]').value) {
+      sig.querySelector('[data-plan="inicio"]').value = sumarDias(fin, 1);
+    }
+  });
+  $('#plan-form').addEventListener('submit', guardarPlan);
+  $('#cal-prev').addEventListener('click', () => {
+    const [y, m] = state.calMes.split('-').map(Number);
+    state.calMes = new Date(y, m - 2, 15).toISOString().slice(0, 7);
+    pintarCalendario();
+  });
+  $('#cal-next').addEventListener('click', () => {
+    const [y, m] = state.calMes.split('-').map(Number);
+    state.calMes = new Date(y, m, 15).toISOString().slice(0, 7);
+    pintarCalendario();
+  });
+  $('#cal').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-cal]');
+    if (!b) return;
+    irAFecha(b.dataset.cal);
+    cambiarVista('hoy');
+  });
+  $('#fase-hecha-chips').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-fase-hecha]');
+    if (b) marcarFaseHecha(+b.dataset.faseHecha);
   });
   $('#nombre-form').addEventListener('submit', async (e) => {
     e.preventDefault();
