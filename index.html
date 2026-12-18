@@ -72,6 +72,9 @@
           </div>
           <form id="toma-form">
             <div class="chips" id="toma-chips"></div>
+            <label class="block">Hora
+              <input type="time" id="toma-hora">
+            </label>
             <div id="ingredientes-form" class="ing-grid"></div>
             <div class="row-btns">
               <button type="button" class="btn ghost small" id="btn-sugerido">✨ Rellenar sugerido</button>
@@ -94,24 +97,35 @@
         </article>
 
         <article class="card">
-          <h2>Seguimiento del día</h2>
+          <div class="card-head">
+            <h2>Cacas y vómitos</h2>
+            <span id="eventos-chip" class="chip"></span>
+          </div>
+          <div class="row-btns tight">
+            <button type="button" class="btn secondary small grow" id="btn-nueva-caca">💩 Añadir caca</button>
+            <button type="button" class="btn ghost small grow" id="btn-nuevo-vomito">🤢 Añadir vómito</button>
+          </div>
+          <div id="lista-eventos"></div>
+        </article>
+
+        <article class="card">
+          <div class="card-head">
+            <h2>Resumen del día</h2>
+            <button type="button" class="btn ghost small hidden" id="btn-borrar-seg">🗑️ Borrar</button>
+          </div>
           <form id="seg-form">
-            <p class="label">Heces</p>
-            <div class="chips wrap" id="heces-chips"></div>
-            <div class="checks">
-              <label class="check"><input type="checkbox" id="seg-moco"> Moco</label>
-              <label class="check"><input type="checkbox" id="seg-vomitos"> Vómitos</label>
-              <label class="check hidden" id="wrap-protector"><input type="checkbox" id="seg-protector"> Protector hepático dado</label>
-            </div>
             <p class="label">Apetito</p>
             <div class="chips" id="apetito-chips"></div>
+            <div class="checks">
+              <label class="check hidden" id="wrap-protector"><input type="checkbox" id="seg-protector"> Protector hepático dado</label>
+            </div>
             <label class="block">Peso (kg, opcional)
               <input type="number" id="seg-peso" step="0.01" min="0" inputmode="decimal" placeholder="5,20">
             </label>
             <label class="block">Notas
               <textarea id="seg-notas" rows="2" placeholder="Energía, paseos, gestos de tragar, hierba..."></textarea>
             </label>
-            <button class="btn secondary full" type="submit">Guardar seguimiento</button>
+            <button class="btn secondary full" type="submit">Guardar resumen</button>
             <p class="hint" id="seg-autor"></p>
           </form>
         </article>
@@ -119,6 +133,39 @@
 
       <!-- ---------- HISTORIAL ---------- -->
       <section id="view-historial" class="view hidden">
+        <article class="card">
+          <h2>Informe PDF</h2>
+          <div class="chips" id="inf-tipo">
+            <button type="button" data-inf="semana" class="active">Semana</button>
+            <button type="button" data-inf="mes">Mes</button>
+            <button type="button" data-inf="rango">Fechas</button>
+          </div>
+          <div id="inf-semana" class="inf-campos">
+            <label class="block">Cualquier día de la semana
+              <input type="date" id="inf-dia">
+            </label>
+          </div>
+          <div id="inf-mes" class="inf-campos hidden">
+            <label class="block">Mes
+              <input type="month" id="inf-mes-input">
+            </label>
+          </div>
+          <div id="inf-rango" class="inf-campos hidden two-cols">
+            <label class="block">Desde <input type="date" id="inf-desde"></label>
+            <label class="block">Hasta <input type="date" id="inf-hasta"></label>
+          </div>
+          <p class="hint" id="inf-periodo"></p>
+          <div class="checks">
+            <label class="check"><input type="checkbox" id="inf-fotos" checked> Incluir fotos</label>
+          </div>
+          <button type="button" class="btn primary full" id="btn-informe">📄 Generar PDF</button>
+          <p class="hint" id="inf-estado"></p>
+          <div class="row-btns hidden" id="inf-listo">
+            <button type="button" class="btn secondary small grow" id="inf-descargar">⬇ Descargar</button>
+            <button type="button" class="btn ghost small grow hidden" id="inf-compartir">📤 Compartir</button>
+          </div>
+        </article>
+
         <article class="card">
           <div class="card-head">
             <h2>Últimos 30 días</h2>
@@ -182,6 +229,59 @@
       <button data-view="plan"><span>📋</span>Plan</button>
     </nav>
   </div>
+
+  <!-- ============ DIÁLOGO: CACA / VÓMITO ============ -->
+  <dialog id="ev-dialog" class="sheet">
+    <form id="ev-form">
+      <div class="card-head">
+        <h2 id="ev-titulo">Nueva caca</h2>
+        <button type="button" class="icon-btn small" id="ev-cerrar" aria-label="Cerrar">✕</button>
+      </div>
+      <div class="chips" id="ev-tipo"></div>
+      <label class="block">Hora
+        <input type="time" id="ev-hora" required>
+      </label>
+
+      <div id="ev-campos-heces">
+        <p class="label">Consistencia</p>
+        <div class="chips wrap" id="ev-consistencia"></div>
+        <p class="label">Color</p>
+        <div class="chips wrap" id="ev-color"></div>
+      </div>
+      <div id="ev-campos-vomito" class="hidden">
+        <p class="label">Contenido</p>
+        <div class="chips wrap" id="ev-contenido"></div>
+      </div>
+
+      <div class="checks">
+        <label class="check" id="ev-wrap-moco"><input type="checkbox" id="ev-moco"> Moco</label>
+        <label class="check"><input type="checkbox" id="ev-sangre"> Sangre</label>
+      </div>
+
+      <p class="label">Foto</p>
+      <div class="foto-box">
+        <img id="ev-foto-preview" class="hidden" alt="Foto">
+        <div class="row-btns tight">
+          <label class="btn ghost small file-btn">📷 Hacer / elegir foto
+            <input type="file" id="ev-foto" accept="image/*" hidden>
+          </label>
+          <button type="button" class="btn ghost small hidden" id="ev-foto-quitar">Quitar foto</button>
+        </div>
+      </div>
+
+      <label class="block">Notas
+        <textarea id="ev-notas" rows="2" placeholder="Olor, cantidad, esfuerzo, después de qué toma..."></textarea>
+      </label>
+      <button class="btn primary full" type="submit" id="ev-guardar">Guardar</button>
+      <button type="button" class="btn ghost full danger hidden" id="ev-borrar">🗑️ Borrar registro</button>
+    </form>
+  </dialog>
+
+  <!-- ============ VISOR DE FOTO ============ -->
+  <dialog id="foto-dialog" class="visor">
+    <img id="foto-grande" alt="Foto">
+    <p id="foto-pie"></p>
+  </dialog>
 
   <div id="toast" class="toast"></div>
 
