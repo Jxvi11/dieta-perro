@@ -1,7 +1,7 @@
 // Informe PDF (semanal, mensual o por fechas) generado en el propio navegador con pdf-lib.
 import {
   INGREDIENTES, FASES, CONSISTENCIA, APETITO, nutricion, totales, rango, rangoTxt, unidadDe,
-  fmt, hhmm, sumarDias, hoyISO, fechaLarga, detalleEvento, objetivoMin,
+  fmt, hhmm, sumarDias, hoyISO, fechaLarga, detalleEvento, objetivoMin, faseDeFecha,
 } from './datos.js';
 
 const PDF_LIB_URL = 'https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/+esm';
@@ -205,17 +205,23 @@ export async function generarInforme(sb, { desde, hasta, titulo, conFotos = true
   const lib = await import(PDF_LIB_URL);
   const { PDFDocument, StandardFonts } = lib;
 
-  // No incluir días futuros
-  const fin = hasta > hoyISO() ? hoyISO() : hasta;
-
   progreso('Cargando registros…');
-  const [c, e, s] = await Promise.all([
-    sb.from('comidas').select('*').gte('fecha', desde).lte('fecha', fin).order('fecha').order('toma').order('hora'),
-    sb.from('eventos').select('*').gte('fecha', desde).lte('fecha', fin).order('fecha').order('hora'),
-    sb.from('seguimiento').select('*').gte('fecha', desde).lte('fecha', fin).order('fecha'),
+  const [c, e, s, pl] = await Promise.all([
+    sb.from('comidas').select('*').gte('fecha', desde).lte('fecha', hasta).order('fecha').order('toma').order('hora'),
+    sb.from('eventos').select('*').gte('fecha', desde).lte('fecha', hasta).order('fecha').order('hora'),
+    sb.from('seguimiento').select('*').gte('fecha', desde).lte('fecha', hasta).order('fecha'),
+    sb.from('plan_fases').select('*').order('inicio'),
   ]);
-  for (const r of [c, e, s]) if (r.error) throw r.error;
-  const comidas = c.data, eventos = e.data, segs = s.data;
+  for (const r of [c, e, s, pl]) if (r.error) throw r.error;
+  const comidas = c.data, eventos = e.data, segs = s.data, plan = pl.data;
+
+  // Días futuros solo si ya tienen algo registrado
+  const conDatos = new Set([...comidas, ...eventos, ...segs].map((x) => x.fecha));
+  const hoy = hoyISO();
+  const dias = [];
+  for (let f = desde; f <= hasta; f = sumarDias(f, 1)) if (f <= hoy || conDatos.has(f)) dias.push(f);
+  if (!dias.length) dias.push(desde);
+  const fin = dias[dias.length - 1];
 
   const pdf = await PDFDocument.create();
   pdf.setTitle(`Informe Mika ${desde} a ${fin}`);
@@ -227,6 +233,7 @@ export async function generarInforme(sb, { desde, hasta, titulo, conFotos = true
 
   // Fotos
   const imagenes = new Map();
+  const fallidas = new Set();
   if (conFotos) {
     const conFoto = eventos.filter((x) => x.foto_path);
     let hechas = 0;
@@ -241,6 +248,7 @@ export async function generarInforme(sb, { desde, hasta, titulo, conFotos = true
           const esPng = bytes[0] === 0x89 && bytes[1] === 0x50;
           imagenes.set(ev.id, esPng ? await pdf.embedPng(bytes) : await pdf.embedJpg(bytes));
         } catch (err) {
+          fallidas.add(ev.id);
           console.warn('Foto no incluida', ev.foto_path, err);
         }
         progreso(`Descargando fotos ${++hechas}/${conFoto.length}…`);
@@ -250,12 +258,25 @@ export async function generarInforme(sb, { desde, hasta, titulo, conFotos = true
   }
 
   // Agrupar por día
-  const dias = [];
-  for (let f = desde; f <= fin; f = sumarDias(f, 1)) dias.push(f);
   const porDia = Object.fromEntries(dias.map((f) => [f, { comidas: [], eventos: [], seg: null }]));
   comidas.forEach((x) => porDia[x.fecha]?.comidas.push(x));
   eventos.forEach((x) => porDia[x.fecha]?.eventos.push(x));
   segs.forEach((x) => { if (porDia[x.fecha]) porDia[x.fecha].seg = x; });
+
+  // Fase de cada día: la marcada como hecha, si no la de las tomas, si no la del plan
+  const faseInfo = Object.fromEntries(dias.map((f) => {
+    const d = porDia[f];
+    const p = faseDeFecha(plan, f);
+    const plano = p.enPlan ? p.fase : null;
+    const hecha = d.seg?.fase_hecha ?? d.comidas[0]?.fase ?? null;
+    return [f, { plan: plano, hecha, fase: hecha ?? plano }];
+  }));
+  const faseTxt = (f) => {
+    const i = faseInfo[f];
+    if (!i.fase) return '';
+    const t = FASES[i.fase].titulo;
+    return i.plan && i.hecha && i.plan !== i.hecha ? `${t} (plan: ${FASES[i.plan].titulo})` : t;
+  };
 
   progreso('Maquetando PDF…');
 
@@ -288,10 +309,11 @@ export async function generarInforme(sb, { desde, hasta, titulo, conFotos = true
   const porCons = Object.entries(CONSISTENCIA)
     .map(([k, v]) => [v.txt, heces.filter((x) => x.consistencia === +k).length])
     .filter(([, n]) => n).map(([t, n]) => `${t}: ${n}`).join(' · ');
-  const fasesPeriodo = [...new Set(comidas.map((x) => x.fase))].map((f) => FASES[f]?.titulo).filter(Boolean).join(', ');
+  const fasesPeriodo = [...new Set(dias.map((f) => faseInfo[f].fase).filter(Boolean))].map((f) => FASES[f]?.titulo).join(', ');
+  const distintas = dias.filter((f) => faseInfo[f].plan && faseInfo[f].hecha && faseInfo[f].plan !== faseInfo[f].hecha);
   const lineasResumen = [
     `Días del periodo: ${dias.length} · días con comidas registradas: ${diasCom.length} · tomas registradas: ${comidas.length}`,
-    fasesPeriodo ? `Fases: ${fasesPeriodo}` : null,
+    fasesPeriodo ? `Fases: ${fasesPeriodo}${distintas.length ? ` · días con fase distinta a la planificada: ${distintas.length}` : ''}` : null,
     `Deposiciones por consistencia: ${porCons || 'sin registros'}`,
     `Con moco: ${heces.filter((x) => x.moco).length} · con sangre: ${eventos.filter((x) => x.sangre).length} · días con vómitos: ${new Set(vomitos.map((x) => x.fecha)).size}`,
     pesos.length > 1 ? `Peso: ${fmt(pesos[0].peso, 2)} kg (${pesos[0].fecha}) -> ${fmt(pesos[pesos.length - 1].peso, 2)} kg (${pesos[pesos.length - 1].fecha})` : null,
@@ -314,7 +336,7 @@ export async function generarInforme(sb, { desde, hasta, titulo, conFotos = true
       const hz = d.eventos.filter((x) => x.tipo === 'heces');
       return [
         new Date(f + 'T12:00:00').toLocaleDateString('es-ES', { weekday: 'short', day: 'numeric', month: 'short' }),
-        d.comidas.length ? (FASES[d.comidas[0].fase]?.titulo || '').replace('Protector hepático', 'Protector') : '-',
+        faseTxt(f).replace(/Protector hepático/g, 'Protector') || '-',
         String(d.comidas.length),
         d.comidas.length ? fmt(n.kcal, 0) : '-',
         d.comidas.length ? `${fmt(n.grasa)} g` : '-',
@@ -334,8 +356,8 @@ export async function generarInforme(sb, { desde, hasta, titulo, conFotos = true
 
   for (const f of dias) {
     const d = porDia[f];
-    const fase = d.comidas[0]?.fase;
-    L.bandaDia(`${fechaLarga(f)}${fase ? '  ·  ' + FASES[fase]?.titulo : ''}`);
+    const fase = faseInfo[f].fase;
+    L.bandaDia(`${fechaLarga(f)}${fase ? '  ·  ' + faseTxt(f) : ''}`);
 
     if (!d.comidas.length && !d.eventos.length && !d.seg) {
       L.texto('Sin registros este día.', { size: 9, color: C.gris });
@@ -375,7 +397,8 @@ export async function generarInforme(sb, { desde, hasta, titulo, conFotos = true
     if (d.eventos.length) {
       L.tabla(
         [{ t: 'Hora', w: 0.08 }, { t: 'Tipo', w: 0.12 }, { t: 'Detalle', w: 0.3 }, { t: 'Notas', w: 0.32 }, { t: 'Registró', w: 0.12 }, { t: 'Foto', w: 0.06 }],
-        d.eventos.map((x) => [hhmm(x.hora), x.tipo === 'heces' ? 'Caca' : 'Vómito', detalleEvento(x), x.notas || '', x.autor || '', x.foto_path ? 'sí' : '']),
+        d.eventos.map((x) => [hhmm(x.hora), x.tipo === 'heces' ? 'Caca' : 'Vómito', detalleEvento(x), x.notas || '', x.autor || '',
+          !x.foto_path ? '' : fallidas.has(x.id) ? 'error' : conFotos ? 'abajo' : 'sí']),
       );
     } else {
       L.texto('Sin deposiciones ni vómitos registrados.', { size: 9, color: C.gris, after: 4 });
@@ -404,5 +427,5 @@ export async function generarInforme(sb, { desde, hasta, titulo, conFotos = true
 
   progreso('Guardando PDF…');
   const bytes = await pdf.save();
-  return { bytes, nombre: `informe-mika-${desde}_${fin}.pdf` };
+  return { bytes, nombre: `informe-mika-${desde}_${fin}.pdf`, fotos: imagenes.size, fotosFallidas: fallidas.size };
 }
