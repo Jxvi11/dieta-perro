@@ -47,6 +47,7 @@ export const CONSISTENCIA = {
 };
 export const COLORES = { normal: 'Marrón normal', oscura: 'Oscura', clara: 'Clara', amarilla: 'Amarillenta', negra: 'Negra' };
 export const CONTENIDO_VOMITO = { comida: 'Comida', bilis: 'Bilis / amarillo', espuma: 'Espuma / líquido', hierba: 'Hierba' };
+export const COLOR_FASE = { 1: '#efb08f', 2: '#ecc675', 3: '#b7cf8c', 4: '#7fbf9a', 5: '#86afd3', 6: '#b9a0d6' };
 export const APETITO = { 1: 'Poco', 2: 'Normal', 3: 'Muy bueno' };
 export const TOMAS = [1, 2, 3];
 
@@ -131,4 +132,44 @@ export function detalleEvento(e) {
   }
   if (e.sangre) p.push('sangre');
   return p.join(' · ');
+}
+
+export function fechaCorta(f) {
+  return new Date(f + 'T12:00:00').toLocaleDateString('es-ES', { day: 'numeric', month: 'short' });
+}
+
+/* =====================================================================
+   PLAN DE FASES POR FECHAS
+   plan = [{ fase, inicio, fin }]
+   ===================================================================== */
+export function faseDeFecha(plan, f) {
+  const ord = [...(plan || [])].sort((a, b) => a.inicio.localeCompare(b.inicio) || a.fase - b.fase);
+  if (!ord.length) return { fase: 1, enPlan: false, sinPlan: true };
+  const dentro = ord.filter((p) => p.inicio <= f && f <= p.fin).pop();
+  if (dentro) {
+    return { fase: dentro.fase, enPlan: true, dia: diffDias(dentro.inicio, f) + 1,
+             total: diffDias(dentro.inicio, dentro.fin) + 1, inicio: dentro.inicio, fin: dentro.fin };
+  }
+  const antes = ord.filter((p) => p.inicio <= f).pop();
+  if (!antes) return { fase: ord[0].fase, enPlan: false, antesDelPlan: true, empieza: ord[0].inicio };
+  return { fase: antes.fase, enPlan: false, despuesDelPlan: f > ord[ord.length - 1].fin };
+}
+
+// Reparte las fases seguidas desde una fecha. modo: 'min' (duración corta) o 'max' (larga)
+export function planAutomatico(inicio, modo = 'max') {
+  let f = inicio;
+  return Object.entries(FASES).map(([k, F]) => {
+    const d = modo === 'min' ? F.dur[0] : F.dur[1];
+    const fila = { fase: +k, inicio: f, fin: sumarDias(f, d - 1) };
+    f = sumarDias(f, d);
+    return fila;
+  });
+}
+
+export function textoFase(info) {
+  const F = FASES[info.fase];
+  if (info.sinPlan) return `${F.titulo} · sin planificar`;
+  if (info.enPlan) return `${F.titulo} · día ${info.dia} de ${info.total} (${fechaCorta(info.inicio)} – ${fechaCorta(info.fin)})`;
+  if (info.antesDelPlan) return `Antes del plan · empieza el ${fechaCorta(info.empieza)}`;
+  return `${F.titulo} · fuera de las fechas del plan`;
 }
