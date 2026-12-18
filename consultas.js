@@ -3,7 +3,7 @@
 import {
   TIPOS_CONSULTA, ESTADOS_CONSULTA, hoyISO, sumarDias, fechaBonita, fechaCorta, hhmm, fmt,
   estadoValor, claveParam, tamano,
-} from './datos.js';
+} from './datos.js?v=5';
 
 let ctx; // { sb, toast, errorMsg, nombreUsuario, irADia }
 const $ = (s) => document.querySelector(s);
