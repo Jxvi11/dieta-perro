@@ -53,6 +53,17 @@
           <button class="icon-btn" id="dia-next" aria-label="Día siguiente">›</button>
         </div>
 
+        <article class="card fase-dia-card" id="fase-dia-card">
+          <div class="card-head">
+            <h2>Fase del día</h2>
+            <span id="fase-dia-estado" class="chip"></span>
+          </div>
+          <p id="fase-dia-plan" class="fase-plan-txt"></p>
+          <p class="label">Fase realizada este día</p>
+          <div class="chips wrap" id="fase-hecha-chips"></div>
+          <p class="hint">Por defecto se usa la del plan. Si ese día hicisteis otra, márcala aquí: se usará para los objetivos, las tomas y el informe.</p>
+        </article>
+
         <div id="alerta" class="alerta hidden"></div>
 
         <article class="card">
@@ -179,17 +190,38 @@
       <!-- ---------- PLAN ---------- -->
       <section id="view-plan" class="view hidden">
         <article class="card">
-          <h2>Fase actual</h2>
-          <form id="fase-form" class="fase-form">
-            <label>Fase
-              <select id="fase-select"></select>
+          <h2>Planificación de fases</h2>
+          <p class="hint" style="margin-top:0">Rellena automáticamente desde una fecha o ajusta a mano el inicio y el fin de cada fase.</p>
+          <div class="two-cols">
+            <label class="block">Empieza el
+              <input type="date" id="plan-auto-inicio">
             </label>
-            <label>Empezó el
-              <input type="date" id="fase-inicio">
+            <label class="block">Duración
+              <select id="plan-auto-modo">
+                <option value="max">Larga (máximo de cada fase)</option>
+                <option value="min">Corta (mínimo de cada fase)</option>
+              </select>
             </label>
-            <button class="btn primary full" type="submit">Guardar fase</button>
+          </div>
+          <button type="button" class="btn ghost full" id="btn-plan-auto" style="margin-top:.7rem">✨ Rellenar fechas automáticamente</button>
+          <form id="plan-form">
+            <div id="plan-filas"></div>
+            <button class="btn primary full" type="submit">Guardar plan</button>
+            <p class="hint" id="plan-resumen"></p>
           </form>
         </article>
+
+        <article class="card">
+          <div class="card-head">
+            <button type="button" class="icon-btn small" id="cal-prev" aria-label="Mes anterior">‹</button>
+            <h2 id="cal-titulo">Calendario</h2>
+            <button type="button" class="icon-btn small" id="cal-next" aria-label="Mes siguiente">›</button>
+          </div>
+          <div class="cal" id="cal"></div>
+          <div class="cal-leyenda" id="cal-leyenda"></div>
+          <p class="hint">Toca un día para ir a sus registros. ● = hay registros ese día. Borde discontinuo = la fase hecha fue distinta de la planificada.</p>
+        </article>
+
         <div id="plan-fases"></div>
         <article class="card">
           <h2>Normas generales</h2>
