@@ -416,3 +416,49 @@ dialog.visor p { color: #fff; text-align: center; font-size: .85rem; margin: .5r
 .inf-campos { margin-top: .2rem; }
 #inf-tipo { margin-bottom: .2rem; }
 .row-btns .btn.secondary { margin-top: 0; }
+
+/* =====================================================================
+   v3: fase del día, planificación y calendario
+   ===================================================================== */
+.fase-dia-card { border-left: 6px solid var(--fase-color, var(--primary)); }
+.fase-plan-txt { margin: 0 0 .3rem; font-weight: 600; }
+#fase-hecha-chips button { flex: 0 0 auto; }
+#fase-hecha-chips button.plan { border-color: var(--text); }
+.chip.aviso { background: #fdecea; color: #a1382a; }
+.chip.ok { background: #e7f1ea; color: #3e6b4c; }
+
+.plan-fila {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: .5rem;
+  padding: .7rem 0;
+  border-top: 1px solid var(--line);
+}
+.plan-fila:first-child { margin-top: .6rem; }
+.plan-fila .plan-nombre { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: center; font-weight: 600; }
+.plan-fila .plan-nombre small { color: var(--muted); font-weight: 400; }
+.dot-fase { display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin-right: .4rem; vertical-align: -1px; }
+.plan-fila label { font-size: .78rem; }
+.plan-fila input { padding: .5rem .55rem; }
+#plan-form .btn.primary { margin-top: .6rem; }
+
+.cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.cal .dow { text-align: center; font-size: .7rem; color: var(--muted); padding-bottom: .2rem; }
+.cal button {
+  aspect-ratio: 1;
+  border: 2px solid transparent;
+  border-radius: 10px;
+  background: var(--soft);
+  font: inherit;
+  font-size: .85rem;
+  color: var(--text);
+  position: relative;
+  cursor: pointer;
+  padding: 0;
+}
+.cal button.vacio { visibility: hidden; }
+.cal button.hoy { border-color: var(--text); font-weight: 700; }
+.cal button.distinta { border-style: dashed; border-color: var(--high); }
+.cal button .reg { position: absolute; bottom: 2px; left: 50%; transform: translateX(-50%); font-size: .5rem; color: var(--text); }
+.cal-leyenda { display: flex; flex-wrap: wrap; gap: .3rem .8rem; margin-top: .7rem; font-size: .75rem; color: var(--muted); }
+#cal-titulo { text-transform: capitalize; }
