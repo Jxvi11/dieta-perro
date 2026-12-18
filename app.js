@@ -1,14 +1,22 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js';
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=5';
 import {
   INGREDIENTES, FASES, CONSISTENCIA, COLORES, CONTENIDO_VOMITO, APETITO, TOMAS,
   num, r1, hhmm, hoyISO, horaAhora, sumarDias, diffDias, lunesDe, finDeMes, fechaBonita,
   rango, rangoTxt, unidadDe, objetivoMin, nutricion, totales, detalleEvento,
   COLOR_FASE, faseDeFecha, planAutomatico, textoFase, fechaCorta,
-} from './datos.js';
-import { generarInforme } from './informe.js';
+} from './datos.js?v=5';
+import { generarInforme } from './informe.js?v=5';
+import { initConsultas, cargarConsultas, avisoCitas, consultaAbierta } from './consultas.js?v=5';
+
+export const VERSION = '5 · 18 dic 2026';
+window.__appOk = true;
 
 const sb = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+// Cualquier error inesperado se muestra en pantalla en vez de "no hacer nada"
+window.addEventListener('error', (e) => toast('⚠️ ' + (e.message || 'Error inesperado')));
+window.addEventListener('unhandledrejection', (e) => toast('⚠️ ' + (e.reason?.message || 'Error inesperado')));
 
 /* =====================================================================
    ESTADO
@@ -50,6 +58,10 @@ function nombreUsuario() {
 }
 function toast(msg) {
   const t = $('#toast');
+  // Si hay un diálogo abierto, el aviso tiene que ir dentro para verse por encima
+  const dlg = document.querySelector('dialog[open]');
+  const destino = dlg && !dlg.classList.contains('visor') ? dlg : document.body;
+  if (t.parentElement !== destino) destino.appendChild(t);
   t.textContent = msg;
   t.classList.add('show');
   clearTimeout(toast._t);
@@ -161,6 +173,11 @@ async function entrarApp() {
   if (!appIniciada) {
     appIniciada = true;
     prepararUI();
+    initConsultas({
+      sb, toast, errorMsg, nombreUsuario,
+      irADia: (f) => { irAFecha(f); cambiarVista('hoy'); },
+      alGuardar: () => avisoCitas(state.fecha),
+    });
     suscribirTiempoReal();
   }
   await cargarPlan();
@@ -193,6 +210,7 @@ async function cargarDia() {
   if (!segEditando) state.apetito = state.seg?.apetito ?? null;
   if (!state.editId) state.toma = siguienteToma();
   pintarHoy();
+  avisoCitas(f);
 }
 
 function siguienteToma() {
@@ -207,6 +225,13 @@ function suscribirTiempoReal() {
     .on('postgres_changes', { event: '*', schema: 'public', table: 'eventos' }, recargar)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'seguimiento' }, () => { if (!segEditando) recargar(); })
     .on('postgres_changes', { event: '*', schema: 'public', table: 'plan_fases' }, () => cargarPlan().then(cargarDia))
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'consultas' }, () => {
+      avisoCitas(state.fecha);
+      if (state.vista === 'consultas' && !consultaAbierta()) cargarConsultas();
+    })
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'adjuntos' }, () => {
+      if (state.vista === 'consultas' && !consultaAbierta()) cargarConsultas();
+    })
     .subscribe((status) => $('#sync').classList.toggle('off', status !== 'SUBSCRIBED'));
 }
 
@@ -751,6 +776,7 @@ async function crearInforme() {
 function pintarPlan() {
   const hoyInfo = infoFase(hoyISO());
   $('#nombre-input').value = nombreUsuario();
+  $('#version').textContent = `Versión ${VERSION}`;
   if (!$('#plan-auto-inicio').value) $('#plan-auto-inicio').value = state.plan[0]?.inicio || '2026-12-19';
   pintarFilasPlan(state.plan);
 
@@ -866,6 +892,7 @@ function cambiarVista(v) {
   window.scrollTo({ top: 0 });
   if (v === 'historial') { pintarInforme(); cargarHistorial(); }
   if (v === 'plan') pintarCalendario();
+  if (v === 'consultas') cargarConsultas();
 }
 
 function irAFecha(f) {
@@ -1159,7 +1186,7 @@ function prepararUI() {
 
   // Al volver a la app (móvil), refrescar
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible' && state.user && !$('#ev-dialog').open) {
+    if (document.visibilityState === 'visible' && state.user && !$('#ev-dialog').open && !consultaAbierta()) {
       pintarCabecera();
       cargarDia();
     }
