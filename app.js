@@ -144,10 +144,13 @@ async function iniciar() {
   }
   const { data } = await sb.auth.getSession();
   sb.auth.onAuthStateChange((_ev, session) => {
-    const antes = state.user?.id;
-    state.user = session?.user || null;
-    if (state.user && antes !== state.user.id) entrarApp();
-    if (!state.user) mostrarLogin();
+    // setTimeout evita el bloqueo de supabase-js al llamar a la BD dentro de este callback
+    setTimeout(() => {
+      const antes = state.user?.id;
+      state.user = session?.user || null;
+      if (state.user && antes !== state.user.id) entrarApp();
+      if (!state.user) mostrarLogin();
+    }, 0);
   });
   state.user = data.session?.user || null;
   state.user ? entrarApp() : mostrarLogin();
@@ -163,12 +166,26 @@ $('#login-form').addEventListener('submit', async (e) => {
   $('#login-error').textContent = '';
   const btn = e.target.querySelector('button');
   btn.disabled = true;
-  const { error } = await sb.auth.signInWithPassword({
-    email: $('#login-email').value.trim(),
-    password: $('#login-pass').value,
-  });
-  btn.disabled = false;
-  if (error) $('#login-error').textContent = 'Email o contraseña incorrectos';
+  try {
+    const { error } = await sb.auth.signInWithPassword({
+      email: $('#login-email').value.trim(),
+      password: $('#login-pass').value,
+    });
+    if (error) {
+      console.error(error);
+      const m = error.message || '';
+      $('#login-error').textContent =
+        /invalid login/i.test(m) ? 'Email o contraseña incorrectos' :
+        /not confirmed/i.test(m) ? 'El usuario no está confirmado (marca Auto Confirm User en Supabase)' :
+        /api key|apikey|jwt/i.test(m) ? 'Clave de Supabase incorrecta en config.js' :
+        'Error: ' + m;
+    }
+  } catch (err) {
+    console.error(err);
+    $('#login-error').textContent = 'No se pudo conectar con Supabase. Revisa la URL de config.js';
+  } finally {
+    btn.disabled = false;
+  }
 });
 
 let appIniciada = false;
