@@ -1,0 +1,134 @@
+/* =====================================================================
+   DATOS DE LA DIETA (pauta GourmVet · Ornella Ceresi, dic 2026)
+   Valores por 100 g de alimento COCIDO (aprox., tablas USDA).
+   ===================================================================== */
+export const INGREDIENTES = {
+  pollo:     { nombre: 'Pechuga de pollo', emoji: '🍗', kcal: 151, grasa: 3.0, prot: 30.5 },
+  zanahoria: { nombre: 'Zanahoria',        emoji: '🥕', kcal: 35,  grasa: 0.2, prot: 0.8 },
+  calabaza:  { nombre: 'Calabaza',         emoji: '🎃', kcal: 20,  grasa: 0.1, prot: 0.7 },
+  patata:    { nombre: 'Patata',           emoji: '🥔', kcal: 86,  grasa: 0.1, prot: 1.7 },
+  higado:    { nombre: 'Hígado de pollo',  emoji: '🟤', kcal: 167, grasa: 6.5, prot: 24.5 },
+  corazon:   { nombre: 'Corazón de pollo', emoji: '❤️', kcal: 185, grasa: 7.9, prot: 26.4, unidad: 'ud', gPorUd: 6 },
+  sopamoro:  { nombre: 'Sopa de moro',     emoji: '🍲', kcal: 30,  grasa: 0.2, prot: 0.7 },
+};
+
+// objetivo: número fijo o [mínimo, máximo] (total diario, en cocinado)
+export const FASES = {
+  1: { titulo: 'Fase 1', dur: [1, 2], durTxt: '1–2 días',
+       objetivo: { pollo: 160, zanahoria: 30, calabaza: 50, patata: 40 },
+       notas: ['De momento sin vísceras.', 'Las 3 tomas no tienen que ser iguales: si por la mañana come menos, se compensa en las otras.'] },
+  2: { titulo: 'Fase 2', dur: [1, 2], durTxt: '1–2 días',
+       objetivo: { pollo: 170, zanahoria: 30, calabaza: 50, patata: 50 },
+       notas: ['Sin vísceras todavía.'] },
+  3: { titulo: 'Fase 3', dur: [2, 3], durTxt: '2–3 días',
+       objetivo: { pollo: 180, zanahoria: 50, calabaza: 50, patata: 50 },
+       notas: ['Sin vísceras todavía.'] },
+  4: { titulo: 'Fase 4', dur: [2, 3], durTxt: '2–3 días (+ reintroducción)',
+       objetivo: { pollo: 180, zanahoria: 50, calabaza: 50, patata: 50, higado: [5, 10] },
+       opcionales: { corazon: [0, 2] },
+       notas: ['Hígado 5 g/día durante 2–3 días; después subir a 10 g/día.', 'Si todo va bien, introducir corazones: 1 al día (si lo tolera, hasta 2).'] },
+  5: { titulo: 'Fase 5', dur: [7, 7], durTxt: '1 semana',
+       objetivo: { pollo: [160, 170], zanahoria: 50, calabaza: 50, patata: 50, higado: 10, corazon: [1, 2] },
+       notas: ['Si no hay corazones algún día, no pasa nada.', 'Si todo va bien, pasar al protector hepático.'] },
+  6: { titulo: 'Protector hepático', dur: [28, 32], durTxt: '≈ 4–5 semanas',
+       objetivo: { pollo: [160, 170], zanahoria: 50, calabaza: 50, patata: 50, higado: 10, corazon: [1, 2] },
+       protector: true,
+       notas: ['Prolivet: ½ comprimido cada 2 días durante 1 semana.', 'Si va bien: ½ al día 3–4 días, luego 1 al día durante 3 semanas.',
+               'Alternativa: Cardo Mariano + Diente de león y alcachofa (Natural Elements): ½ al día 1 semana y luego 1 al día 3 semanas.',
+               'Al terminar: analítica de ALT y revisión con la nutricionista.'] },
+};
+
+export const CONSISTENCIA = {
+  1: { txt: 'Líquida',    emoji: '💧' },
+  2: { txt: 'Muy blanda', emoji: '🫗' },
+  3: { txt: 'Blanda',     emoji: '☁️' },
+  4: { txt: 'Formada',    emoji: '✅' },
+  5: { txt: 'Dura',       emoji: '🪨' },
+};
+export const COLORES = { normal: 'Marrón normal', oscura: 'Oscura', clara: 'Clara', amarilla: 'Amarillenta', negra: 'Negra' };
+export const CONTENIDO_VOMITO = { comida: 'Comida', bilis: 'Bilis / amarillo', espuma: 'Espuma / líquido', hierba: 'Hierba' };
+export const APETITO = { 1: 'Poco', 2: 'Normal', 3: 'Muy bueno' };
+export const TOMAS = [1, 2, 3];
+
+/* =====================================================================
+   UTILIDADES
+   ===================================================================== */
+export const num = (v) => { const n = parseFloat(String(v ?? '').replace(',', '.')); return Number.isFinite(n) ? n : 0; };
+export const r1 = (n) => Math.round(n * 10) / 10;
+export const fmt = (n, d = 1) => Number(n || 0).toLocaleString('es-ES', { maximumFractionDigits: d });
+export const hhmm = (t) => (t ? String(t).slice(0, 5) : '');
+
+const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+export const hoyISO = () => iso(new Date());
+export function horaAhora() {
+  const d = new Date();
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+export function sumarDias(f, n) {
+  const d = new Date(f + 'T12:00:00');
+  d.setDate(d.getDate() + n);
+  return iso(d);
+}
+export const diffDias = (a, b) => Math.round((new Date(b + 'T12:00:00') - new Date(a + 'T12:00:00')) / 86400000);
+export function lunesDe(f) {
+  const d = new Date(f + 'T12:00:00');
+  return sumarDias(f, -((d.getDay() + 6) % 7));
+}
+export function finDeMes(mes /* YYYY-MM */) {
+  const [y, m] = mes.split('-').map(Number);
+  return iso(new Date(y, m, 0, 12));
+}
+export function fechaLarga(f) {
+  const t = new Date(f + 'T12:00:00').toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  return t.charAt(0).toUpperCase() + t.slice(1);
+}
+export function fechaBonita(f, corta = false) {
+  const h = hoyISO();
+  if (f === h) return 'Hoy';
+  if (f === sumarDias(h, -1)) return 'Ayer';
+  if (f === sumarDias(h, 1)) return 'Mañana';
+  return new Date(f + 'T12:00:00').toLocaleDateString('es-ES',
+    corta ? { weekday: 'short', day: 'numeric', month: 'short' } : { weekday: 'long', day: 'numeric', month: 'long' });
+}
+
+export const rango = (obj) => (Array.isArray(obj) ? obj : [obj, obj]);
+export const unidadDe = (k) => INGREDIENTES[k]?.unidad || 'g';
+export function rangoTxt(obj, unidad = 'g') {
+  const [a, b] = rango(obj);
+  return a === b ? `${a} ${unidad}` : `${a}–${b} ${unidad}`;
+}
+export function objetivoMin(F) {
+  return Object.fromEntries(Object.entries(F.objetivo).map(([k, v]) => [k, rango(v)[0]]));
+}
+
+export function nutricion(ings) {
+  let kcal = 0, grasa = 0, prot = 0;
+  for (const [k, v] of Object.entries(ings || {})) {
+    const ing = INGREDIENTES[k];
+    if (!ing) continue;
+    const g = ing.unidad === 'ud' ? num(v) * ing.gPorUd : num(v);
+    kcal += (g * ing.kcal) / 100;
+    grasa += (g * ing.grasa) / 100;
+    prot += (g * ing.prot) / 100;
+  }
+  return { kcal: r1(kcal), grasa: r1(grasa), prot: r1(prot), pctGrasa: kcal ? Math.round((grasa * 9 * 100) / kcal) : 0 };
+}
+export function totales(comidas) {
+  const t = {};
+  for (const c of comidas) for (const [k, v] of Object.entries(c.ingredientes || {})) t[k] = (t[k] || 0) + num(v);
+  return t;
+}
+
+// Texto de detalle de una caca o vómito (sin emojis, sirve también para el PDF)
+export function detalleEvento(e) {
+  const p = [];
+  if (e.tipo === 'heces') {
+    if (e.consistencia) p.push(CONSISTENCIA[e.consistencia].txt);
+    if (e.color) p.push(COLORES[e.color] || e.color);
+    if (e.moco) p.push('moco');
+  } else if (e.contenido) {
+    p.push(CONTENIDO_VOMITO[e.contenido] || e.contenido);
+  }
+  if (e.sangre) p.push('sangre');
+  return p.join(' · ');
+}
