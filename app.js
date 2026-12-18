@@ -1,51 +1,13 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js';
+import {
+  INGREDIENTES, FASES, CONSISTENCIA, COLORES, CONTENIDO_VOMITO, APETITO, TOMAS,
+  num, r1, hhmm, hoyISO, horaAhora, sumarDias, diffDias, lunesDe, finDeMes, fechaBonita,
+  rango, rangoTxt, unidadDe, objetivoMin, nutricion, totales, detalleEvento,
+} from './datos.js';
+import { generarInforme } from './informe.js';
 
 const sb = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
-
-/* =====================================================================
-   DATOS DE LA DIETA (pauta GourmVet · Ornella Ceresi, dic 2026)
-   Valores por 100 g de alimento COCIDO (aprox., tablas USDA).
-   ===================================================================== */
-const INGREDIENTES = {
-  pollo:     { nombre: 'Pechuga de pollo', emoji: '🍗', kcal: 151, grasa: 3.0, prot: 30.5 },
-  zanahoria: { nombre: 'Zanahoria',        emoji: '🥕', kcal: 35,  grasa: 0.2, prot: 0.8 },
-  calabaza:  { nombre: 'Calabaza',         emoji: '🎃', kcal: 20,  grasa: 0.1, prot: 0.7 },
-  patata:    { nombre: 'Patata',           emoji: '🥔', kcal: 86,  grasa: 0.1, prot: 1.7 },
-  higado:    { nombre: 'Hígado de pollo',  emoji: '🟤', kcal: 167, grasa: 6.5, prot: 24.5 },
-  corazon:   { nombre: 'Corazón de pollo', emoji: '❤️', kcal: 185, grasa: 7.9, prot: 26.4, unidad: 'ud', gPorUd: 6 },
-  sopamoro:  { nombre: 'Sopa de moro',     emoji: '🍲', kcal: 30,  grasa: 0.2, prot: 0.7 },
-};
-
-// objetivo: número fijo o [mínimo, máximo] (total diario, en cocinado)
-const FASES = {
-  1: { titulo: 'Fase 1', dur: [1, 2], durTxt: '1–2 días',
-       objetivo: { pollo: 160, zanahoria: 30, calabaza: 50, patata: 40 },
-       notas: ['De momento sin vísceras.', 'Las 3 tomas no tienen que ser iguales: si por la mañana come menos, se compensa en las otras.'] },
-  2: { titulo: 'Fase 2', dur: [1, 2], durTxt: '1–2 días',
-       objetivo: { pollo: 170, zanahoria: 30, calabaza: 50, patata: 50 },
-       notas: ['Sin vísceras todavía.'] },
-  3: { titulo: 'Fase 3', dur: [2, 3], durTxt: '2–3 días',
-       objetivo: { pollo: 180, zanahoria: 50, calabaza: 50, patata: 50 },
-       notas: ['Sin vísceras todavía.'] },
-  4: { titulo: 'Fase 4', dur: [2, 3], durTxt: '2–3 días (+ reintroducción)',
-       objetivo: { pollo: 180, zanahoria: 50, calabaza: 50, patata: 50, higado: [5, 10] },
-       opcionales: { corazon: [0, 2] },
-       notas: ['Hígado 5 g/día durante 2–3 días; después subir a 10 g/día.', 'Si todo va bien, introducir corazones: 1 al día (si lo tolera, hasta 2).'] },
-  5: { titulo: 'Fase 5', dur: [7, 7], durTxt: '1 semana',
-       objetivo: { pollo: [160, 170], zanahoria: 50, calabaza: 50, patata: 50, higado: 10, corazon: [1, 2] },
-       notas: ['Si no hay corazones algún día, no pasa nada.', 'Si todo va bien, pasar al protector hepático.'] },
-  6: { titulo: 'Protector hepático', dur: [28, 32], durTxt: '≈ 4–5 semanas',
-       objetivo: { pollo: [160, 170], zanahoria: 50, calabaza: 50, patata: 50, higado: 10, corazon: [1, 2] },
-       protector: true,
-       notas: ['Prolivet: ½ comprimido cada 2 días durante 1 semana.', 'Si va bien: ½ al día 3–4 días, luego 1 al día durante 3 semanas.',
-               'Alternativa: Cardo Mariano + Diente de león y alcachofa (Natural Elements): ½ al día 1 semana y luego 1 al día 3 semanas.',
-               'Al terminar: analítica de ALT y revisión con la nutricionista.'] },
-};
-
-const HECES = { 1: '💧 Líquida', 2: '🫗 Muy blanda', 3: '☁️ Blanda', 4: '✅ Formada', 5: '🪨 Dura' };
-const APETITO = { 1: 'Poco', 2: 'Normal', 3: 'Muy bueno' };
-const TOMAS = [1, 2, 3];
 
 /* =====================================================================
    ESTADO
@@ -55,66 +17,24 @@ const state = {
   fecha: hoyISO(),
   ajustes: { fase: 1, fase_inicio: '2026-12-19' },
   comidas: [],
+  eventos: [],
   seg: null,
-  segForm: { heces: null, apetito: null },
+  apetito: null,
   toma: 1,
   editId: null,
   extras: new Set(),
   vista: 'hoy',
+  ev: null, // formulario de caca/vómito abierto
+  informe: { tipo: 'semana', resultado: null },
 };
+let segEditando = false;
 
 /* =====================================================================
-   UTILIDADES
+   UTILIDADES DE INTERFAZ
    ===================================================================== */
 const $ = (s) => document.querySelector(s);
 const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const num = (v) => { const n = parseFloat(String(v).replace(',', '.')); return Number.isFinite(n) ? n : 0; };
-const r1 = (n) => Math.round(n * 10) / 10;
 
-function hoyISO() {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-}
-function sumarDias(iso, n) {
-  const d = new Date(iso + 'T12:00:00');
-  d.setDate(d.getDate() + n);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-}
-function diffDias(a, b) {
-  return Math.round((new Date(b + 'T12:00:00') - new Date(a + 'T12:00:00')) / 86400000);
-}
-function fechaBonita(iso, corta = false) {
-  const h = hoyISO();
-  if (iso === h) return 'Hoy';
-  if (iso === sumarDias(h, -1)) return 'Ayer';
-  if (iso === sumarDias(h, 1)) return 'Mañana';
-  return new Date(iso + 'T12:00:00').toLocaleDateString('es-ES',
-    corta ? { weekday: 'short', day: 'numeric', month: 'short' } : { weekday: 'long', day: 'numeric', month: 'long' });
-}
-function rango(obj) { return Array.isArray(obj) ? obj : [obj, obj]; }
-function rangoTxt(obj, unidad = 'g') {
-  const [a, b] = rango(obj);
-  return a === b ? `${a} ${unidad}` : `${a}–${b} ${unidad}`;
-}
-function unidadDe(k) { return INGREDIENTES[k]?.unidad || 'g'; }
-
-function nutricion(ings) {
-  let kcal = 0, grasa = 0, prot = 0;
-  for (const [k, v] of Object.entries(ings || {})) {
-    const ing = INGREDIENTES[k];
-    if (!ing) continue;
-    const g = ing.unidad === 'ud' ? num(v) * ing.gPorUd : num(v);
-    kcal += (g * ing.kcal) / 100;
-    grasa += (g * ing.grasa) / 100;
-    prot += (g * ing.prot) / 100;
-  }
-  return { kcal: r1(kcal), grasa: r1(grasa), prot: r1(prot), pctGrasa: kcal ? Math.round((grasa * 9 * 100) / kcal) : 0 };
-}
-function totales(comidas) {
-  const t = {};
-  for (const c of comidas) for (const [k, v] of Object.entries(c.ingredientes || {})) t[k] = (t[k] || 0) + num(v);
-  return t;
-}
 function faseDelDia(comidas) {
   return comidas.length ? comidas[comidas.length - 1].fase : state.ajustes.fase;
 }
@@ -127,11 +47,51 @@ function toast(msg) {
   t.textContent = msg;
   t.classList.add('show');
   clearTimeout(toast._t);
-  toast._t = setTimeout(() => t.classList.remove('show'), 2200);
+  toast._t = setTimeout(() => t.classList.remove('show'), 2400);
 }
 function errorMsg(e) {
   console.error(e);
   toast('⚠️ ' + (e?.message || 'Error inesperado'));
+}
+
+/* ---------- Fotos ---------- */
+const urlCache = new Map(); // path -> { url, caduca }
+async function urlsFirmadas(paths) {
+  const ahora = Date.now();
+  const faltan = [...new Set(paths)].filter((p) => !(urlCache.get(p)?.caduca > ahora));
+  if (faltan.length) {
+    const { data, error } = await sb.storage.from('fotos').createSignedUrls(faltan, 3600);
+    if (error) console.warn(error);
+    (data || []).forEach((d) => d.signedUrl && urlCache.set(d.path, { url: d.signedUrl, caduca: ahora + 50 * 60 * 1000 }));
+  }
+  return Object.fromEntries(paths.map((p) => [p, urlCache.get(p)?.url]));
+}
+
+async function comprimirImagen(file, max = 1600, calidad = 0.8) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((res, rej) => {
+      const i = new Image();
+      i.onload = () => res(i);
+      i.onerror = () => rej(new Error('No se pudo leer la imagen'));
+      i.src = url;
+    });
+    const s = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+    const c = document.createElement('canvas');
+    c.width = Math.round(img.naturalWidth * s);
+    c.height = Math.round(img.naturalHeight * s);
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    return await new Promise((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error('No se pudo comprimir la foto'))), 'image/jpeg', calidad));
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+async function borrarFoto(path) {
+  if (!path) return;
+  const { error } = await sb.storage.from('fotos').remove([path]);
+  if (error) console.warn('No se pudo borrar la foto', error);
+  urlCache.delete(path);
 }
 
 /* =====================================================================
@@ -214,16 +174,17 @@ async function cargarAjustes() {
 
 async function cargarDia() {
   const f = state.fecha;
-  const [c, s] = await Promise.all([
-    sb.from('comidas').select('*').eq('fecha', f).order('toma').order('created_at'),
+  const [c, ev, s] = await Promise.all([
+    sb.from('comidas').select('*').eq('fecha', f).order('toma').order('hora'),
+    sb.from('eventos').select('*').eq('fecha', f).order('hora'),
     sb.from('seguimiento').select('*').eq('fecha', f).maybeSingle(),
   ]);
-  if (c.error) return errorMsg(c.error);
-  if (s.error) return errorMsg(s.error);
-  if (f !== state.fecha) return; // el usuario cambió de día mientras cargaba
+  for (const r of [c, ev, s]) if (r.error) return errorMsg(r.error);
+  if (f !== state.fecha) return; // cambió de día mientras cargaba
   state.comidas = c.data || [];
+  state.eventos = ev.data || [];
   state.seg = s.data || null;
-  if (!segEditando) state.segForm = { heces: state.seg?.heces ?? null, apetito: state.seg?.apetito ?? null };
+  if (!segEditando) state.apetito = state.seg?.apetito ?? null;
   if (!state.editId) state.toma = siguienteToma();
   pintarHoy();
 }
@@ -233,17 +194,18 @@ function siguienteToma() {
   return TOMAS.find((t) => !hechas.has(t)) || TOMAS[TOMAS.length - 1];
 }
 
-let canal;
 function suscribirTiempoReal() {
-  canal = sb.channel('dieta-mika')
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'comidas' }, () => { cargarDia(); if (state.vista === 'historial') cargarHistorial(); })
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'seguimiento' }, () => { if (!segEditando) cargarDia(); })
+  const recargar = () => { cargarDia(); if (state.vista === 'historial') cargarHistorial(); };
+  sb.channel('dieta-mika')
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'comidas' }, recargar)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'eventos' }, recargar)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'seguimiento' }, () => { if (!segEditando) recargar(); })
     .on('postgres_changes', { event: '*', schema: 'public', table: 'ajustes' }, () => cargarAjustes().then(cargarDia))
     .subscribe((status) => $('#sync').classList.toggle('off', status !== 'SUBSCRIBED'));
 }
 
 /* =====================================================================
-   PINTAR: CABECERA
+   CABECERA
    ===================================================================== */
 function pintarCabecera() {
   const { fase, fase_inicio } = state.ajustes;
@@ -257,7 +219,7 @@ function pintarCabecera() {
 }
 
 /* =====================================================================
-   PINTAR: VISTA HOY
+   VISTA HOY
    ===================================================================== */
 function pintarHoy() {
   $('#fecha-texto').textContent = fechaBonita(state.fecha);
@@ -267,16 +229,14 @@ function pintarHoy() {
   const F = FASES[fase];
   $('#fase-dia').textContent = `${F.titulo} · ${state.comidas.length}/3 tomas`;
 
-  // Resumen nutricional
   const tot = totales(state.comidas);
   const n = nutricion(tot);
-  const nObj = nutricion(Object.fromEntries(Object.entries(F.objetivo).map(([k, v]) => [k, rango(v)[0]])));
+  const nObj = nutricion(objetivoMin(F));
   $('#resumen-nutri').innerHTML = `
     <div class="nutri-box"><b>${Math.round(n.kcal)}</b><small>kcal · obj ≈ ${Math.round(nObj.kcal)}</small></div>
     <div class="nutri-box"><b>${n.grasa} g</b><small>grasa · ${n.pctGrasa}% kcal</small></div>
     <div class="nutri-box"><b>${n.prot} g</b><small>proteína</small></div>`;
 
-  // Barras de progreso por ingrediente
   const claves = [...Object.keys(F.objetivo), ...Object.keys(F.opcionales || {}),
     ...Object.keys(tot).filter((k) => !(k in F.objetivo) && !(k in (F.opcionales || {})))];
   $('#progreso').innerHTML = [...new Set(claves)].map((k) => {
@@ -301,24 +261,26 @@ function pintarHoy() {
 
   pintarFormToma();
   pintarListaTomas();
+  pintarEventos();
   pintarSeguimiento();
   pintarAlerta();
 }
 
-function ingredientesForm() {
-  const F = FASES[state.editId ? (state.comidas.find((c) => c.id === state.editId)?.fase ?? state.ajustes.fase) : faseDelDia(state.comidas)];
-  return [...new Set([...Object.keys(F.objetivo), ...Object.keys(F.opcionales || {}), ...state.extras])];
+/* ---------- Tomas ---------- */
+function faseFormulario() {
+  if (state.editId) return state.comidas.find((c) => c.id === state.editId)?.fase ?? state.ajustes.fase;
+  return faseDelDia(state.comidas);
 }
 
 function pintarFormToma() {
   const hechas = new Set(state.comidas.filter((c) => c.id !== state.editId).map((c) => c.toma));
   $('#toma-chips').innerHTML = TOMAS.map((t) =>
     `<button type="button" data-toma="${t}" class="${t === state.toma ? 'active' : ''} ${hechas.has(t) ? 'hecha' : ''}">Toma ${t}${hechas.has(t) ? ' ✓' : ''}</button>`).join('');
+  if (!$('#toma-hora').value) $('#toma-hora').value = horaAhora();
 
-  // Conservar lo que ya estuviera escrito
   const previos = leerFormToma();
-  const keys = ingredientesForm();
-  const F = FASES[faseDelDia(state.comidas)];
+  const F = FASES[faseFormulario()];
+  const keys = [...new Set([...Object.keys(F.objetivo), ...Object.keys(F.opcionales || {}), ...state.extras])];
   $('#ingredientes-form').innerHTML = keys.map((k) => {
     const ing = INGREDIENTES[k];
     const objetivo = F.objetivo[k] ?? F.opcionales?.[k];
@@ -326,7 +288,7 @@ function pintarFormToma() {
     const quitar = state.extras.has(k) ? `<button type="button" class="quitar" data-quitar="${k}">✕</button>` : `<small>${sub}</small>`;
     return `<div class="ing-input">
       <div class="ing-name"><span>${ing.emoji} ${ing.nombre}</span>${quitar}</div>
-      <div class="input-unit"><input type="number" min="0" step="${ing.unidad === 'ud' ? 1 : 1}" inputmode="decimal"
+      <div class="input-unit"><input type="number" min="0" step="1" inputmode="decimal"
         data-ing="${k}" value="${previos[k] ?? ''}" placeholder="0"><span class="unit">${unidadDe(k)}</span></div></div>`;
   }).join('');
 
@@ -348,13 +310,21 @@ function leerFormToma() {
   return r;
 }
 
+function limpiarFormToma() {
+  state.editId = null;
+  state.extras.clear();
+  document.querySelectorAll('#ingredientes-form input').forEach((i) => (i.value = ''));
+  $('#toma-notas').value = '';
+  $('#toma-hora').value = horaAhora();
+}
+
 function actualizarPreview() {
   const n = nutricion(leerFormToma());
   $('#toma-preview').textContent = n.kcal ? `Esta toma: ≈ ${Math.round(n.kcal)} kcal · ${n.grasa} g grasa` : '';
 }
 
 function rellenarSugerido() {
-  const F = FASES[faseDelDia(state.comidas)];
+  const F = FASES[faseFormulario()];
   const otras = state.comidas.filter((c) => c.id !== state.editId);
   const tot = totales(otras);
   const restantes = Math.max(1, TOMAS.length - new Set(otras.map((c) => c.toma)).size);
@@ -377,48 +347,207 @@ function pintarListaTomas() {
   $('#lista-tomas').innerHTML = state.comidas.map((c) => {
     const det = Object.entries(c.ingredientes).filter(([, v]) => num(v) > 0)
       .map(([k, v]) => `${INGREDIENTES[k]?.emoji || ''} ${v} ${unidadDe(k)}`).join(' · ');
-    const hora = new Date(c.created_at).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
     return `<div class="toma-item">
-      <div><h3>Toma ${c.toma} <small class="muted">· ${Math.round(c.kcal || 0)} kcal · ${c.grasa ?? 0} g grasa</small></h3>
+      <div><h3>Toma ${c.toma} <small class="muted">· ${hhmm(c.hora)} · ${Math.round(c.kcal || 0)} kcal · ${c.grasa ?? 0} g grasa</small></h3>
         <p>${det || 'Sin ingredientes'}</p>
-        <p>${esc(c.autor)} · ${hora}${c.notas ? ' · ' + esc(c.notas) : ''}</p></div>
+        <p>${esc(c.autor)}${c.notas ? ' · ' + esc(c.notas) : ''}</p></div>
       <div class="acciones"><button data-editar="${c.id}" aria-label="Editar">✏️</button><button data-borrar="${c.id}" aria-label="Borrar">🗑️</button></div>
     </div>`;
   }).join('');
 }
 
-/* ---------- Seguimiento ---------- */
-let segEditando = false;
+/* ---------- Cacas y vómitos ---------- */
+function pintarEventos() {
+  const hz = state.eventos.filter((e) => e.tipo === 'heces').length;
+  const vm = state.eventos.filter((e) => e.tipo === 'vomito').length;
+  $('#eventos-chip').textContent = `${hz} 💩 · ${vm} 🤢`;
+
+  if (!state.eventos.length) {
+    $('#lista-eventos').innerHTML = '<p class="vacio">Sin registros este día.</p>';
+    return;
+  }
+  $('#lista-eventos').innerHTML = state.eventos.map((e) => {
+    const esCaca = e.tipo === 'heces';
+    const tags = [];
+    if (esCaca && e.consistencia) {
+      const C = CONSISTENCIA[e.consistencia];
+      tags.push(`<span class="tag ${e.consistencia <= 3 ? 'mal' : e.consistencia === 4 ? 'bien' : ''}">${C.emoji} ${C.txt}</span>`);
+    }
+    if (esCaca && e.color) tags.push(`<span class="tag">${esc(COLORES[e.color] || e.color)}</span>`);
+    if (!esCaca && e.contenido) tags.push(`<span class="tag">${esc(CONTENIDO_VOMITO[e.contenido] || e.contenido)}</span>`);
+    if (e.moco) tags.push('<span class="tag mal">Moco</span>');
+    if (e.sangre) tags.push('<span class="tag mal">Sangre</span>');
+    const thumb = e.foto_path
+      ? `<button class="ev-thumb" data-foto="${esc(e.foto_path)}" data-pie="${esc(hhmm(e.hora) + ' · ' + (esCaca ? 'Caca' : 'Vómito'))}"><img alt="" data-path="${esc(e.foto_path)}"></button>`
+      : `<div class="ev-thumb">${esCaca ? '💩' : '🤢'}</div>`;
+    return `<div class="ev-item">
+      ${thumb}
+      <div class="ev-body">
+        <h3>${esCaca ? 'Caca' : 'Vómito'} · ${hhmm(e.hora)}</h3>
+        <div class="tags">${tags.join('')}</div>
+        <p>${esc(e.autor)}${e.notas ? ' · ' + esc(e.notas) : ''}</p>
+      </div>
+      <div class="acciones"><button data-ev-editar="${e.id}" aria-label="Editar">✏️</button><button data-ev-borrar="${e.id}" aria-label="Borrar">🗑️</button></div>
+    </div>`;
+  }).join('');
+
+  const paths = state.eventos.map((e) => e.foto_path).filter(Boolean);
+  if (paths.length) {
+    urlsFirmadas(paths).then((urls) => {
+      document.querySelectorAll('#lista-eventos img[data-path]').forEach((img) => {
+        if (urls[img.dataset.path]) img.src = urls[img.dataset.path];
+      });
+    });
+  }
+}
+
+function abrirEvento(tipo, ev = null) {
+  state.ev = {
+    id: ev?.id ?? null,
+    original: ev,
+    tipo: ev?.tipo ?? tipo,
+    consistencia: ev?.consistencia ?? null,
+    color: ev?.color ?? null,
+    contenido: ev?.contenido ?? null,
+    fotoFile: null,
+    fotoQuitar: false,
+  };
+  $('#ev-hora').value = ev ? hhmm(ev.hora) : (state.fecha === hoyISO() ? horaAhora() : '12:00');
+  $('#ev-moco').checked = !!ev?.moco;
+  $('#ev-sangre').checked = !!ev?.sangre;
+  $('#ev-notas').value = ev?.notas ?? '';
+  $('#ev-foto').value = '';
+  $('#ev-borrar').classList.toggle('hidden', !ev);
+  const prev = $('#ev-foto-preview');
+  prev.classList.add('hidden');
+  prev.removeAttribute('src');
+  if (ev?.foto_path) {
+    urlsFirmadas([ev.foto_path]).then((u) => {
+      if (state.ev?.id === ev.id && !state.ev.fotoFile && !state.ev.fotoQuitar && u[ev.foto_path]) {
+        prev.src = u[ev.foto_path];
+        prev.classList.remove('hidden');
+      }
+    });
+  }
+  pintarFormEvento();
+  $('#ev-dialog').showModal();
+}
+
+function pintarFormEvento() {
+  const f = state.ev;
+  const esCaca = f.tipo === 'heces';
+  $('#ev-titulo').textContent = `${f.id ? 'Editar' : 'Nuevo'} registro · ${fechaBonita(f.original?.fecha || state.fecha)}`;
+  $('#ev-tipo').innerHTML = `<button type="button" data-tipo="heces" class="${esCaca ? 'active' : ''}">💩 Caca</button>
+    <button type="button" data-tipo="vomito" class="${!esCaca ? 'active' : ''}">🤢 Vómito</button>`;
+  $('#ev-campos-heces').classList.toggle('hidden', !esCaca);
+  $('#ev-campos-vomito').classList.toggle('hidden', esCaca);
+  $('#ev-wrap-moco').classList.toggle('hidden', !esCaca);
+  $('#ev-consistencia').innerHTML = Object.entries(CONSISTENCIA).map(([v, c]) =>
+    `<button type="button" data-cons="${v}" class="${f.consistencia == v ? 'active' : ''}">${c.emoji} ${c.txt}</button>`).join('');
+  $('#ev-color').innerHTML = Object.entries(COLORES).map(([v, t]) =>
+    `<button type="button" data-color="${v}" class="${f.color === v ? 'active' : ''}">${t}</button>`).join('');
+  $('#ev-contenido').innerHTML = Object.entries(CONTENIDO_VOMITO).map(([v, t]) =>
+    `<button type="button" data-cont="${v}" class="${f.contenido === v ? 'active' : ''}">${t}</button>`).join('');
+  const hayFoto = f.fotoFile || (f.original?.foto_path && !f.fotoQuitar);
+  $('#ev-foto-quitar').classList.toggle('hidden', !hayFoto);
+}
+
+async function guardarEvento(e) {
+  e.preventDefault();
+  const f = state.ev;
+  if (!f) return;
+  const esCaca = f.tipo === 'heces';
+  if (esCaca && !f.consistencia) return toast('Elige la consistencia');
+  const hora = $('#ev-hora').value;
+  if (!hora) return toast('Indica la hora');
+
+  const btn = $('#ev-guardar');
+  btn.disabled = true;
+  btn.textContent = f.fotoFile ? 'Subiendo foto…' : 'Guardando…';
+  const fecha = f.original?.fecha || state.fecha;
+  const fotoVieja = f.original?.foto_path || null;
+  let fotoNueva = null;
+  try {
+    let foto_path = fotoVieja;
+    if (f.fotoFile) {
+      const blob = await comprimirImagen(f.fotoFile);
+      fotoNueva = `${fecha}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.jpg`;
+      const { error } = await sb.storage.from('fotos').upload(fotoNueva, blob, { contentType: 'image/jpeg' });
+      if (error) { fotoNueva = null; throw error; }
+      foto_path = fotoNueva;
+    } else if (f.fotoQuitar) {
+      foto_path = null;
+    }
+
+    const fila = {
+      fecha, hora, tipo: f.tipo,
+      consistencia: esCaca ? f.consistencia : null,
+      color: esCaca ? f.color : null,
+      contenido: esCaca ? null : f.contenido,
+      moco: esCaca && $('#ev-moco').checked,
+      sangre: $('#ev-sangre').checked,
+      notas: $('#ev-notas').value.trim() || null,
+      foto_path,
+      updated_at: new Date().toISOString(),
+    };
+    const res = f.id
+      ? await sb.from('eventos').update(fila).eq('id', f.id)
+      : await sb.from('eventos').insert({ ...fila, autor: nombreUsuario() });
+    if (res.error) throw res.error;
+
+    if (fotoVieja && fotoVieja !== foto_path) await borrarFoto(fotoVieja);
+    $('#ev-dialog').close();
+    toast(f.id ? 'Registro actualizado ✓' : `${esCaca ? 'Caca' : 'Vómito'} guardado ✓`);
+    state.ev = null;
+    cargarDia();
+  } catch (err) {
+    if (fotoNueva) await borrarFoto(fotoNueva);
+    errorMsg(err);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Guardar';
+  }
+}
+
+async function borrarEvento(ev) {
+  if (!ev || !confirm(`¿Borrar ${ev.tipo === 'heces' ? 'la caca' : 'el vómito'} de las ${hhmm(ev.hora)}${ev.foto_path ? ' y su foto' : ''}?`)) return false;
+  const { error } = await sb.from('eventos').delete().eq('id', ev.id);
+  if (error) { errorMsg(error); return false; }
+  await borrarFoto(ev.foto_path);
+  toast('Registro borrado');
+  cargarDia();
+  return true;
+}
+
+/* ---------- Resumen del día ---------- */
 function pintarSeguimiento() {
   const s = state.seg || {};
-  $('#heces-chips').innerHTML = Object.entries(HECES).map(([v, t]) =>
-    `<button type="button" data-heces="${v}" class="${state.segForm.heces == v ? 'active' : ''}">${t}</button>`).join('') +
-    `<button type="button" data-heces="" class="${state.segForm.heces == null && state.seg ? 'active' : ''}">Sin deposición</button>`;
   $('#apetito-chips').innerHTML = Object.entries(APETITO).map(([v, t]) =>
-    `<button type="button" data-apetito="${v}" class="${state.segForm.apetito == v ? 'active' : ''}">${t}</button>`).join('');
+    `<button type="button" data-apetito="${v}" class="${state.apetito == v ? 'active' : ''}">${t}</button>`).join('');
   if (!segEditando) {
-    $('#seg-moco').checked = !!s.moco;
-    $('#seg-vomitos').checked = !!s.vomitos;
     $('#seg-protector').checked = !!s.protector;
     $('#seg-peso').value = s.peso ?? '';
     $('#seg-notas').value = s.notas ?? '';
   }
-  const conProtector = FASES[faseDelDia(state.comidas)].protector || FASES[state.ajustes.fase].protector;
+  const conProtector = FASES[faseDelDia(state.comidas)].protector || FASES[state.ajustes.fase].protector || s.protector;
   $('#wrap-protector').classList.toggle('hidden', !conProtector);
+  $('#btn-borrar-seg').classList.toggle('hidden', !state.seg);
   $('#seg-autor').textContent = state.seg ? `Último cambio: ${state.seg.autor || ''} · ${new Date(state.seg.updated_at).toLocaleString('es-ES', { dateStyle: 'short', timeStyle: 'short' })}` : '';
 }
 
 function pintarAlerta() {
-  const s = state.seg;
-  const a = $('#alerta');
+  const vom = state.eventos.filter((e) => e.tipo === 'vomito');
+  const cons = state.eventos.filter((e) => e.tipo === 'heces' && e.consistencia).map((e) => e.consistencia);
+  const peor = cons.length ? Math.min(...cons) : null;
   let html = '';
-  if (s?.vomitos) {
-    html = '<b>🤢 Vómitos registrados</b>Ayuno, retirar suplementos y dieta de rescate en tomas pequeñas (sopa de moro). Si sigue vomitando, a la clínica.';
-  } else if (s?.heces && s.heces <= 2) {
+  if (vom.length) {
+    html = `<b>🤢 ${vom.length === 1 ? '1 vómito' : vom.length + ' vómitos'} hoy</b>Ayuno, retirar suplementos y dieta de rescate en tomas pequeñas (sopa de moro). Si sigue vomitando, a la clínica.`;
+  } else if (peor && peor <= 2) {
     html = '<b>💧 Heces líquidas o sin forma</b>Ayuno mínimo 8 h y después solo sopa de moro (400–600 g de zanahoria cocida) en 4–5 tomas. Si mejora, al día siguiente ½ dieta sin vísceras + ½ de la sopa.';
-  } else if (s?.heces === 3) {
+  } else if (peor === 3) {
     html = '<b>☁️ Heces blandas</b>Añadir sopa de moro a la comida unos días (pollo 100–150 g + sopa 200–250 g) e ir reduciéndola poco a poco.';
   }
+  const a = $('#alerta');
   a.innerHTML = html;
   a.classList.toggle('hidden', !html);
 }
@@ -428,16 +557,18 @@ function pintarAlerta() {
    ===================================================================== */
 async function cargarHistorial() {
   const desde = sumarDias(hoyISO(), -29);
-  const [c, s] = await Promise.all([
+  const [c, ev, s] = await Promise.all([
     sb.from('comidas').select('fecha,toma,fase,ingredientes').gte('fecha', desde).order('fecha', { ascending: false }),
+    sb.from('eventos').select('fecha,tipo,consistencia,moco,sangre').gte('fecha', desde),
     sb.from('seguimiento').select('*').gte('fecha', desde),
   ]);
-  if (c.error) return errorMsg(c.error);
-  if (s.error) return errorMsg(s.error);
+  for (const r of [c, ev, s]) if (r.error) return errorMsg(r.error);
 
   const porDia = {};
-  for (const r of c.data) (porDia[r.fecha] ||= { comidas: [], seg: null }).comidas.push(r);
-  for (const r of s.data) (porDia[r.fecha] ||= { comidas: [], seg: null }).seg = r;
+  const dia = (f) => (porDia[f] ||= { comidas: [], eventos: [], seg: null });
+  c.data.forEach((r) => dia(r.fecha).comidas.push(r));
+  ev.data.forEach((r) => dia(r.fecha).eventos.push(r));
+  s.data.forEach((r) => (dia(r.fecha).seg = r));
   const dias = Object.keys(porDia).sort().reverse();
 
   if (!dias.length) {
@@ -446,29 +577,29 @@ async function cargarHistorial() {
     return;
   }
 
-  // Gráfico de kcal de los últimos 14 días
+  const malo = (d) => d && d.eventos.some((e) => e.tipo === 'vomito' || (e.tipo === 'heces' && e.consistencia && e.consistencia <= 3));
   const ult = Array.from({ length: 14 }, (_, i) => sumarDias(hoyISO(), i - 13));
   const kcals = ult.map((f) => nutricion(totales(porDia[f]?.comidas || [])).kcal);
   const maxK = Math.max(300, ...kcals);
-  $('#grafico').innerHTML = `<div class="grafico">${ult.map((f, i) => {
-    const sg = porDia[f]?.seg;
-    const mal = sg && (sg.vomitos || (sg.heces && sg.heces <= 3));
-    return `<div class="${mal ? 'mal' : ''}" style="height:${(kcals[i] / maxK) * 100}%" title="${f}: ${Math.round(kcals[i])} kcal"></div>`;
-  }).join('')}</div><div class="grafico-leyenda"><span>kcal · últimos 14 días</span><span>rojo = heces blandas / vómitos</span></div>`;
+  $('#grafico').innerHTML = `<div class="grafico">${ult.map((f, i) =>
+    `<div class="${malo(porDia[f]) ? 'mal' : ''}" style="height:${(kcals[i] / maxK) * 100}%" title="${f}: ${Math.round(kcals[i])} kcal"></div>`).join('')}</div>
+    <div class="grafico-leyenda"><span>kcal · últimos 14 días</span><span>rojo = heces blandas / vómitos</span></div>`;
 
   $('#lista-historial').innerHTML = dias.map((f) => {
     const d = porDia[f];
     const n = nutricion(totales(d.comidas));
-    const fase = d.comidas[0]?.fase;
-    const sg = d.seg;
+    const hz = d.eventos.filter((e) => e.tipo === 'heces');
+    const vm = d.eventos.filter((e) => e.tipo === 'vomito').length;
+    const cons = hz.map((e) => e.consistencia).filter(Boolean);
     const extra = [
-      fase ? FASES[fase]?.titulo : null,
+      d.comidas[0] ? FASES[d.comidas[0].fase]?.titulo : null,
       `${new Set(d.comidas.map((x) => x.toma)).size} tomas`,
-      sg?.heces ? HECES[sg.heces] : null,
-      sg?.moco ? 'moco' : null,
-      sg?.vomitos ? '🤢 vómitos' : null,
-      sg?.peso ? `${sg.peso} kg` : null,
-      sg?.protector ? '💊 protector' : null,
+      hz.length ? `${hz.length} 💩${cons.length ? ' (peor: ' + CONSISTENCIA[Math.min(...cons)].txt.toLowerCase() + ')' : ''}` : null,
+      hz.some((e) => e.moco) ? 'moco' : null,
+      d.eventos.some((e) => e.sangre) ? 'sangre' : null,
+      vm ? `${vm} 🤢` : null,
+      d.seg?.peso ? `${d.seg.peso} kg` : null,
+      d.seg?.protector ? '💊' : null,
     ].filter(Boolean).join(' · ');
     return `<div class="hist-item" data-ir="${f}">
       <span class="f">${fechaBonita(f, true)}</span><span class="k">${Math.round(n.kcal)} kcal · ${n.grasa} g</span>
@@ -477,33 +608,93 @@ async function cargarHistorial() {
 }
 
 async function exportarCSV() {
-  const [c, s] = await Promise.all([
+  const [c, ev, s] = await Promise.all([
     sb.from('comidas').select('*').order('fecha').order('toma'),
+    sb.from('eventos').select('*').order('fecha').order('hora'),
     sb.from('seguimiento').select('*').order('fecha'),
   ]);
-  if (c.error || s.error) return errorMsg(c.error || s.error);
-  const segPorFecha = Object.fromEntries(s.data.map((x) => [x.fecha, x]));
+  for (const r of [c, ev, s]) if (r.error) return errorMsg(r.error);
   const ks = Object.keys(INGREDIENTES);
-  const cab = ['fecha', 'fase', 'toma', ...ks.map((k) => `${k}_${unidadDe(k)}`), 'kcal', 'grasa_g', 'autor', 'notas_toma', 'heces', 'moco', 'vomitos', 'apetito', 'peso_kg', 'protector', 'notas_dia'];
+  const cab = ['fecha', 'hora', 'registro', 'fase', 'toma', ...ks.map((k) => `${k}_${unidadDe(k)}`), 'kcal', 'grasa_g',
+    'detalle', 'apetito', 'peso_kg', 'protector', 'foto', 'autor', 'notas'];
+  const vacioIng = ks.map(() => '');
+  const filas = [
+    ...c.data.map((r) => [r.fecha, hhmm(r.hora), 'toma', r.fase, r.toma, ...ks.map((k) => r.ingredientes?.[k] ?? ''), r.kcal, r.grasa, '', '', '', '', '', r.autor, r.notas]),
+    ...ev.data.map((r) => [r.fecha, hhmm(r.hora), r.tipo === 'heces' ? 'caca' : 'vómito', '', '', ...vacioIng, '', '', detalleEvento(r), '', '', '', r.foto_path ? 'sí' : '', r.autor, r.notas]),
+    ...s.data.map((r) => [r.fecha, '', 'resumen día', '', '', ...vacioIng, '', '', '', r.apetito ? APETITO[r.apetito] : '', r.peso ?? '', r.protector ? 'sí' : '', '', r.autor, r.notas]),
+  ].sort((a, b) => (a[0] + a[1]).localeCompare(b[0] + b[1]));
   const q = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-  const filas = c.data.map((r) => {
-    const sg = segPorFecha[r.fecha] || {};
-    return [r.fecha, r.fase, r.toma, ...ks.map((k) => r.ingredientes?.[k] ?? ''), r.kcal, r.grasa, r.autor, r.notas,
-      sg.heces ? HECES[sg.heces].replace(/^\S+\s/, '') : '', sg.moco ? 'sí' : '', sg.vomitos ? 'sí' : '',
-      sg.apetito ? APETITO[sg.apetito] : '', sg.peso ?? '', sg.protector ? 'sí' : '', sg.notas].map(q).join(';');
-  });
-  // días con seguimiento pero sin comidas
-  const conComida = new Set(c.data.map((r) => r.fecha));
-  for (const sg of s.data.filter((x) => !conComida.has(x.fecha))) {
-    filas.push([sg.fecha, '', '', ...ks.map(() => ''), '', '', sg.autor, '', sg.heces ? HECES[sg.heces].replace(/^\S+\s/, '') : '',
-      sg.moco ? 'sí' : '', sg.vomitos ? 'sí' : '', sg.apetito ? APETITO[sg.apetito] : '', sg.peso ?? '', sg.protector ? 'sí' : '', sg.notas].map(q).join(';'));
-  }
-  const blob = new Blob(['\ufeff' + [cab.join(';'), ...filas].join('\n')], { type: 'text/csv;charset=utf-8' });
+  const blob = new Blob(['\ufeff' + [cab, ...filas].map((f) => f.map(q).join(';')).join('\n')], { type: 'text/csv;charset=utf-8' });
+  descargar(blob, `dieta-mika-${hoyISO()}.csv`);
+}
+
+function descargar(blob, nombre) {
+  const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = `dieta-mika-${hoyISO()}.csv`;
+  a.href = url;
+  a.download = nombre;
+  document.body.appendChild(a);
   a.click();
-  URL.revokeObjectURL(a.href);
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+
+/* ---------- Informe PDF ---------- */
+function periodoInforme() {
+  const t = state.informe.tipo;
+  if (t === 'semana') {
+    const d = $('#inf-dia').value || hoyISO();
+    const desde = lunesDe(d);
+    const hasta = sumarDias(desde, 6);
+    const fmtC = (f) => new Date(f + 'T12:00:00').toLocaleDateString('es-ES', { day: 'numeric', month: 'short' });
+    return { desde, hasta, titulo: `semana del ${fmtC(desde)} al ${fmtC(hasta)}` };
+  }
+  if (t === 'mes') {
+    const m = $('#inf-mes-input').value || hoyISO().slice(0, 7);
+    const nombre = new Date(m + '-15T12:00:00').toLocaleDateString('es-ES', { month: 'long', year: 'numeric' });
+    return { desde: `${m}-01`, hasta: finDeMes(m), titulo: `informe mensual de ${nombre}` };
+  }
+  const desde = $('#inf-desde').value || sumarDias(hoyISO(), -6);
+  const hasta = $('#inf-hasta').value || hoyISO();
+  return desde <= hasta
+    ? { desde, hasta, titulo: 'informe por fechas' }
+    : { desde: hasta, hasta: desde, titulo: 'informe por fechas' };
+}
+
+function pintarInforme() {
+  const t = state.informe.tipo;
+  document.querySelectorAll('#inf-tipo button').forEach((b) => b.classList.toggle('active', b.dataset.inf === t));
+  ['semana', 'mes', 'rango'].forEach((k) => $(`#inf-${k}`).classList.toggle('hidden', k !== t));
+  const p = periodoInforme();
+  const fmtL = (f) => new Date(f + 'T12:00:00').toLocaleDateString('es-ES', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+  $('#inf-periodo').textContent = `Periodo: ${fmtL(p.desde)} → ${fmtL(p.hasta)}`;
+}
+
+async function crearInforme() {
+  const btn = $('#btn-informe');
+  const p = periodoInforme();
+  btn.disabled = true;
+  $('#inf-listo').classList.add('hidden');
+  state.informe.resultado = null;
+  try {
+    const { bytes, nombre } = await generarInforme(sb, {
+      ...p,
+      conFotos: $('#inf-fotos').checked,
+      progreso: (t) => ($('#inf-estado').textContent = t),
+    });
+    const blob = new Blob([bytes], { type: 'application/pdf' });
+    state.informe.resultado = { blob, nombre };
+    $('#inf-estado').textContent = `✅ ${nombre} (${Math.max(1, Math.round(blob.size / 1024))} KB)`;
+    $('#inf-listo').classList.remove('hidden');
+    const archivo = new File([blob], nombre, { type: 'application/pdf' });
+    $('#inf-compartir').classList.toggle('hidden', !(navigator.canShare && navigator.canShare({ files: [archivo] })));
+    descargar(blob, nombre);
+  } catch (err) {
+    $('#inf-estado').textContent = '';
+    errorMsg(err);
+  } finally {
+    btn.disabled = false;
+  }
 }
 
 /* =====================================================================
@@ -521,7 +712,7 @@ function pintarPlan() {
       const op = F.opcionales && ing in F.opcionales ? ' (opcional)' : '';
       return `<tr><td>${I.emoji} ${I.nombre}${op}</td><td>${rangoTxt(obj, unidadDe(ing))}</td></tr>`;
     }).join('');
-    const n = nutricion(Object.fromEntries(Object.entries(F.objetivo).map(([i, v]) => [i, rango(v)[0]])));
+    const n = nutricion(objetivoMin(F));
     return `<article class="card fase-card ${+k === fase ? 'actual' : ''}">
       <div class="card-head"><h2>${F.titulo}</h2><span class="chip">${F.durTxt}</span></div>
       <table>${filas}</table>
@@ -531,23 +722,20 @@ function pintarPlan() {
 }
 
 /* =====================================================================
-   EVENTOS
+   EVENTOS DE LA INTERFAZ
    ===================================================================== */
 function cambiarVista(v) {
   state.vista = v;
   document.querySelectorAll('.view').forEach((el) => el.classList.toggle('hidden', el.id !== `view-${v}`));
   document.querySelectorAll('.bottom-nav button').forEach((b) => b.classList.toggle('active', b.dataset.view === v));
   window.scrollTo({ top: 0 });
-  if (v === 'historial') cargarHistorial();
+  if (v === 'historial') { pintarInforme(); cargarHistorial(); }
 }
 
 function irAFecha(f) {
   state.fecha = f;
-  state.editId = null;
-  state.extras.clear();
+  limpiarFormToma();
   segEditando = false;
-  document.querySelectorAll('#ingredientes-form input').forEach((i) => (i.value = ''));
-  $('#toma-notas').value = '';
   cargarDia();
 }
 
@@ -558,7 +746,7 @@ function prepararUI() {
   $('#dia-next').addEventListener('click', () => irAFecha(sumarDias(state.fecha, 1)));
   $('#fecha-input').addEventListener('change', (e) => e.target.value && irAFecha(e.target.value));
 
-  // Formulario de toma
+  /* ---------- Tomas ---------- */
   $('#toma-chips').addEventListener('click', (e) => {
     const b = e.target.closest('[data-toma]');
     if (!b) return;
@@ -581,10 +769,7 @@ function prepararUI() {
     pintarFormToma();
   });
   $('#cancelar-edicion').addEventListener('click', () => {
-    state.editId = null;
-    state.extras.clear();
-    document.querySelectorAll('#ingredientes-form input').forEach((i) => (i.value = ''));
-    $('#toma-notas').value = '';
+    limpiarFormToma();
     state.toma = siguienteToma();
     pintarFormToma();
   });
@@ -598,26 +783,23 @@ function prepararUI() {
     if (repetida && !confirm(`Ya hay una toma ${state.toma} este día. ¿Guardar otra igualmente?`)) return;
 
     const fila = {
-      fecha: state.fecha, toma: state.toma, ingredientes: ings, kcal: n.kcal, grasa: n.grasa,
-      notas: $('#toma-notas').value.trim() || null, autor: nombreUsuario(),
+      fecha: state.fecha, toma: state.toma, hora: $('#toma-hora').value || horaAhora(),
+      ingredientes: ings, kcal: n.kcal, grasa: n.grasa, notas: $('#toma-notas').value.trim() || null,
     };
     const btn = $('#btn-guardar-toma');
     btn.disabled = true;
-    const res = state.editId
-      ? await sb.from('comidas').update(fila).eq('id', state.editId)
-      : await sb.from('comidas').insert({ ...fila, fase: state.ajustes.fase });
+    const editando = state.editId;
+    const res = editando
+      ? await sb.from('comidas').update(fila).eq('id', editando)
+      : await sb.from('comidas').insert({ ...fila, fase: state.ajustes.fase, autor: nombreUsuario() });
     btn.disabled = false;
     if (res.error) return errorMsg(res.error);
 
-    toast(state.editId ? 'Toma actualizada ✓' : `Toma ${state.toma} guardada ✓`);
-    state.editId = null;
-    state.extras.clear();
-    document.querySelectorAll('#ingredientes-form input').forEach((i) => (i.value = ''));
-    $('#toma-notas').value = '';
+    toast(editando ? 'Toma actualizada ✓' : `Toma ${state.toma} guardada ✓`);
+    limpiarFormToma();
     await cargarDia();
   });
 
-  // Editar / borrar tomas
   $('#lista-tomas').addEventListener('click', async (e) => {
     const ed = e.target.closest('[data-editar]');
     const bo = e.target.closest('[data-borrar]');
@@ -631,6 +813,7 @@ function prepararUI() {
       pintarFormToma();
       document.querySelectorAll('#ingredientes-form input[data-ing]').forEach((i) => (i.value = c.ingredientes[i.dataset.ing] ?? ''));
       $('#toma-notas').value = c.notas || '';
+      $('#toma-hora').value = hhmm(c.hora) || horaAhora();
       actualizarPreview();
       $('#toma-form').scrollIntoView({ behavior: 'smooth', block: 'center' });
     }
@@ -639,25 +822,83 @@ function prepararUI() {
       if (!c || !confirm(`¿Borrar la toma ${c.toma}?`)) return;
       const { error } = await sb.from('comidas').delete().eq('id', c.id);
       if (error) return errorMsg(error);
-      if (state.editId === c.id) state.editId = null;
+      if (state.editId === c.id) limpiarFormToma();
       toast('Toma borrada');
       cargarDia();
     }
   });
 
-  // Seguimiento
-  $('#heces-chips').addEventListener('click', (e) => {
-    const b = e.target.closest('[data-heces]');
-    if (!b) return;
-    segEditando = true;
-    state.segForm.heces = b.dataset.heces === '' ? null : +b.dataset.heces;
-    pintarSeguimiento();
+  /* ---------- Cacas y vómitos ---------- */
+  $('#btn-nueva-caca').addEventListener('click', () => abrirEvento('heces'));
+  $('#btn-nuevo-vomito').addEventListener('click', () => abrirEvento('vomito'));
+  $('#lista-eventos').addEventListener('click', (e) => {
+    const ed = e.target.closest('[data-ev-editar]');
+    const bo = e.target.closest('[data-ev-borrar]');
+    const ft = e.target.closest('[data-foto]');
+    if (ed) abrirEvento(null, state.eventos.find((x) => x.id === +ed.dataset.evEditar));
+    if (bo) borrarEvento(state.eventos.find((x) => x.id === +bo.dataset.evBorrar));
+    if (ft) {
+      urlsFirmadas([ft.dataset.foto]).then((u) => {
+        if (!u[ft.dataset.foto]) return toast('No se pudo cargar la foto');
+        $('#foto-grande').src = u[ft.dataset.foto];
+        $('#foto-pie').textContent = ft.dataset.pie || '';
+        $('#foto-dialog').showModal();
+      });
+    }
   });
+  $('#foto-dialog').addEventListener('click', () => $('#foto-dialog').close());
+
+  $('#ev-form').addEventListener('submit', guardarEvento);
+  $('#ev-cerrar').addEventListener('click', () => { $('#ev-dialog').close(); state.ev = null; });
+  $('#ev-dialog').addEventListener('click', (e) => {
+    const dlg = $('#ev-dialog');
+    const r = dlg.getBoundingClientRect();
+    if (e.target === dlg && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)) {
+      dlg.close(); // toque fuera del diálogo
+      state.ev = null;
+      return;
+    }
+    const f = state.ev;
+    if (!f) return;
+    const t = e.target.closest('[data-tipo]');
+    const cs = e.target.closest('[data-cons]');
+    const co = e.target.closest('[data-color]');
+    const ct = e.target.closest('[data-cont]');
+    if (t) f.tipo = t.dataset.tipo;
+    if (cs) f.consistencia = +cs.dataset.cons;
+    if (co) f.color = f.color === co.dataset.color ? null : co.dataset.color;
+    if (ct) f.contenido = f.contenido === ct.dataset.cont ? null : ct.dataset.cont;
+    if (t || cs || co || ct) pintarFormEvento();
+  });
+  $('#ev-foto').addEventListener('change', (e) => {
+    const file = e.target.files?.[0];
+    if (!file || !state.ev) return;
+    state.ev.fotoFile = file;
+    state.ev.fotoQuitar = false;
+    const prev = $('#ev-foto-preview');
+    if (prev.src?.startsWith('blob:')) URL.revokeObjectURL(prev.src);
+    prev.src = URL.createObjectURL(file);
+    prev.classList.remove('hidden');
+    pintarFormEvento();
+  });
+  $('#ev-foto-quitar').addEventListener('click', () => {
+    if (!state.ev) return;
+    state.ev.fotoFile = null;
+    state.ev.fotoQuitar = true;
+    $('#ev-foto').value = '';
+    $('#ev-foto-preview').classList.add('hidden');
+    pintarFormEvento();
+  });
+  $('#ev-borrar').addEventListener('click', async () => {
+    if (await borrarEvento(state.ev?.original)) { $('#ev-dialog').close(); state.ev = null; }
+  });
+
+  /* ---------- Resumen del día ---------- */
   $('#apetito-chips').addEventListener('click', (e) => {
     const b = e.target.closest('[data-apetito]');
     if (!b) return;
     segEditando = true;
-    state.segForm.apetito = +b.dataset.apetito;
+    state.apetito = state.apetito === +b.dataset.apetito ? null : +b.dataset.apetito;
     pintarSeguimiento();
   });
   $('#seg-form').addEventListener('input', () => (segEditando = true));
@@ -666,10 +907,7 @@ function prepararUI() {
     const peso = $('#seg-peso').value;
     const fila = {
       fecha: state.fecha,
-      heces: state.segForm.heces,
-      apetito: state.segForm.apetito,
-      moco: $('#seg-moco').checked,
-      vomitos: $('#seg-vomitos').checked,
+      apetito: state.apetito,
       protector: $('#seg-protector').checked,
       peso: peso === '' ? null : num(peso),
       notas: $('#seg-notas').value.trim() || null,
@@ -679,11 +917,20 @@ function prepararUI() {
     const { error } = await sb.from('seguimiento').upsert(fila, { onConflict: 'fecha' });
     if (error) return errorMsg(error);
     segEditando = false;
-    toast('Seguimiento guardado ✓');
+    toast('Resumen guardado ✓');
+    cargarDia();
+  });
+  $('#btn-borrar-seg').addEventListener('click', async () => {
+    if (!state.seg || !confirm('¿Borrar el resumen de este día (apetito, peso, notas)?')) return;
+    const { error } = await sb.from('seguimiento').delete().eq('fecha', state.fecha);
+    if (error) return errorMsg(error);
+    segEditando = false;
+    state.apetito = null;
+    toast('Resumen borrado');
     cargarDia();
   });
 
-  // Historial
+  /* ---------- Historial e informe ---------- */
   $('#lista-historial').addEventListener('click', (e) => {
     const it = e.target.closest('[data-ir]');
     if (!it) return;
@@ -692,7 +939,33 @@ function prepararUI() {
   });
   $('#btn-csv').addEventListener('click', exportarCSV);
 
-  // Plan
+  $('#inf-dia').value = hoyISO();
+  $('#inf-mes-input').value = hoyISO().slice(0, 7);
+  $('#inf-desde').value = sumarDias(hoyISO(), -6);
+  $('#inf-hasta').value = hoyISO();
+  $('#inf-tipo').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-inf]');
+    if (!b) return;
+    state.informe.tipo = b.dataset.inf;
+    pintarInforme();
+  });
+  ['#inf-dia', '#inf-mes-input', '#inf-desde', '#inf-hasta'].forEach((s) => $(s).addEventListener('change', pintarInforme));
+  $('#btn-informe').addEventListener('click', crearInforme);
+  $('#inf-descargar').addEventListener('click', () => {
+    const r = state.informe.resultado;
+    if (r) descargar(r.blob, r.nombre);
+  });
+  $('#inf-compartir').addEventListener('click', async () => {
+    const r = state.informe.resultado;
+    if (!r) return;
+    try {
+      await navigator.share({ files: [new File([r.blob], r.nombre, { type: 'application/pdf' })], title: 'Informe Mika' });
+    } catch (err) {
+      if (err.name !== 'AbortError') errorMsg(err);
+    }
+  });
+
+  /* ---------- Plan ---------- */
   $('#fase-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const fila = { id: 1, fase: +$('#fase-select').value, fase_inicio: $('#fase-inicio').value || hoyISO(), updated_at: new Date().toISOString() };
@@ -718,7 +991,7 @@ function prepararUI() {
 
   // Al volver a la app (móvil), refrescar
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible' && state.user) {
+    if (document.visibilityState === 'visible' && state.user && !$('#ev-dialog').open) {
       pintarCabecera();
       cargarDia();
     }
