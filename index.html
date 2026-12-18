@@ -53,6 +53,8 @@
           <button class="icon-btn" id="dia-next" aria-label="Día siguiente">›</button>
         </div>
 
+        <div id="citas-dia"></div>
+
         <article class="card fase-dia-card" id="fase-dia-card">
           <div class="card-head">
             <h2>Fase del día</h2>
@@ -187,6 +189,25 @@
         </article>
       </section>
 
+      <!-- ---------- CONSULTAS ---------- -->
+      <section id="view-consultas" class="view hidden">
+        <button type="button" class="btn primary full" id="btn-nueva-consulta">＋ Nueva consulta o prueba</button>
+        <div class="chips wrap con-filtro" id="con-filtro"></div>
+        <article class="card">
+          <h2>Próximas citas</h2>
+          <div id="con-proximas"></div>
+        </article>
+        <article class="card">
+          <h2>Historial</h2>
+          <div id="con-historial"></div>
+        </article>
+        <article class="card">
+          <h2>Evolución de valores</h2>
+          <div id="con-valores"></div>
+          <p class="hint">Rojo = fuera del rango de referencia que indicaste. Toca un valor para abrir su consulta.</p>
+        </article>
+      </section>
+
       <!-- ---------- PLAN ---------- -->
       <section id="view-plan" class="view hidden">
         <article class="card">
@@ -258,6 +279,7 @@
     <nav class="bottom-nav">
       <button data-view="hoy" class="active"><span>🍽️</span>Hoy</button>
       <button data-view="historial"><span>📈</span>Historial</button>
+      <button data-view="consultas"><span>🩺</span>Consultas</button>
       <button data-view="plan"><span>📋</span>Plan</button>
     </nav>
   </div>
@@ -306,6 +328,55 @@
       </label>
       <button class="btn primary full" type="submit" id="ev-guardar">Guardar</button>
       <button type="button" class="btn ghost full danger hidden" id="ev-borrar">🗑️ Borrar registro</button>
+    </form>
+  </dialog>
+
+  <!-- ============ DIÁLOGO: CONSULTA ============ -->
+  <dialog id="con-dialog" class="sheet">
+    <form id="con-form">
+      <div class="card-head">
+        <h2 id="con-titulo-dlg">Consulta</h2>
+        <button type="button" class="icon-btn small" id="con-cerrar" aria-label="Cerrar">✕</button>
+      </div>
+      <div class="chips wrap" id="con-tipo"></div>
+      <div class="chips" id="con-estado" style="margin-top:.6rem"></div>
+      <div class="two-cols">
+        <label class="block">Fecha <input type="date" id="con-fecha" required></label>
+        <label class="block">Hora <input type="time" id="con-hora"></label>
+      </div>
+      <label class="block">Título <input type="text" id="con-titulo" maxlength="120" required></label>
+      <div class="two-cols">
+        <label class="block">Profesional <input type="text" id="con-profesional" placeholder="Nombre"></label>
+        <label class="block">Centro <input type="text" id="con-centro" placeholder="Clínica"></label>
+      </div>
+      <label class="block">Motivo, hallazgos y diagnóstico
+        <textarea id="con-resumen" rows="4"></textarea>
+      </label>
+      <label class="block">Tratamiento e indicaciones
+        <textarea id="con-indicaciones" rows="3"></textarea>
+      </label>
+
+      <div id="con-bloque-valores" class="bloque-valores">
+        <p class="label">Valores de la prueba</p>
+        <div id="con-valores-filas"></div>
+      </div>
+      <button type="button" class="btn ghost small" id="con-add-valor" style="margin-top:.5rem">＋ Añadir valor (ALT, BUN…)</button>
+
+      <div class="two-cols">
+        <label class="block">Peso (kg) <input type="number" id="con-peso" step="0.01" min="0" inputmode="decimal"></label>
+        <label class="block">Próxima revisión <input type="date" id="con-proxima"></label>
+      </div>
+
+      <p class="label" style="margin-top:.9rem">Archivos (informes, resultados, fotos)</p>
+      <div id="con-adjuntos"></div>
+      <label class="btn ghost small file-btn" style="margin-top:.5rem">📎 Adjuntar archivos
+        <input type="file" id="con-archivos" accept="application/pdf,image/*" multiple hidden>
+      </label>
+
+      <button class="btn primary full" type="submit" id="con-guardar" style="margin-top:1rem">Guardar</button>
+      <button type="button" class="btn ghost full hidden" id="con-ir-dia" style="margin-top:.5rem">📅 Ver registros de ese día</button>
+      <button type="button" class="btn ghost full danger hidden" id="con-borrar">🗑️ Borrar consulta</button>
+      <p class="hint" id="con-autor"></p>
     </form>
   </dialog>
 
