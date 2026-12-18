@@ -3,7 +3,7 @@ import {
   INGREDIENTES, FASES, CONSISTENCIA, APETITO, nutricion, totales, rango, rangoTxt, unidadDe,
   fmt, hhmm, sumarDias, hoyISO, fechaLarga, detalleEvento, objetivoMin, faseDeFecha,
   TIPOS_CONSULTA, ESTADOS_CONSULTA, estadoValor, fechaCorta,
-} from './datos.js';
+} from './datos.js?v=5';
 
 const PDF_LIB_URL = 'https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/+esm';
 
