@@ -3,7 +3,7 @@
 import {
   TIPOS_CONSULTA, ESTADOS_CONSULTA, hoyISO, sumarDias, fechaBonita, fechaCorta, hhmm, fmt,
   estadoValor, claveParam, tamano,
-} from './datos.js?v=5';
+} from './datos.js?v=8';
 
 let ctx; // { sb, toast, errorMsg, nombreUsuario, irADia }
 const $ = (s) => document.querySelector(s);
@@ -198,12 +198,12 @@ export async function avisoCitas(fecha) {
   const cont = $('#citas-dia');
   if (error || !data?.length) { cont.innerHTML = ''; return; }
   const lista = data.filter((c) => c.fecha === fecha || c.estado === 'programada');
-  cont.innerHTML = lista.length ? `<article class="card citas-card">
+  cont.innerHTML = lista.length ? `<article class="card citas-card"><div class="card-body">
     ${lista.map((c) => {
       const T = TIPOS_CONSULTA[c.tipo] || TIPOS_CONSULTA.otro;
       const cuando = c.fecha === fecha ? (c.hora ? hhmm(c.hora) : 'este día') : `${fechaBonita(c.fecha)}${c.hora ? ' ' + hhmm(c.hora) : ''}`;
       return `<div class="cita-linea" data-consulta="${c.id}">${T.emoji} <b>${esc(c.titulo)}</b> <span class="muted">· ${cuando}${c.estado !== 'realizada' ? ' · ' + ESTADOS_CONSULTA[c.estado].toLowerCase() : ''}</span></div>`;
-    }).join('')}</article>` : '';
+    }).join('')}</div></article>` : '';
   // Para que el clic abra la consulta aunque no esté cargada la lista
   lista.forEach((c) => { if (!st.lista.some((x) => x.id === c.id)) st.lista.push(c); });
 }
@@ -274,11 +274,11 @@ function anadirFilaValor(v = {}) {
   const div = document.createElement('div');
   div.className = 'valor-fila';
   div.innerHTML = `
-    <input type="text" data-v="param" placeholder="Parámetro (ALT)" value="${esc(v.param || '')}">
-    <input type="text" data-v="valor" placeholder="Valor" inputmode="decimal" value="${esc(v.valor || '')}">
-    <input type="text" data-v="unidad" placeholder="Unidad" value="${esc(v.unidad || '')}">
-    <input type="text" data-v="ref" placeholder="Rango (0–153)" value="${esc(v.ref || '')}">
-    <button type="button" class="quitar-valor" data-quitar-valor aria-label="Quitar">✕</button>`;
+    <input type="text" class="form-control" data-v="param" placeholder="Parámetro (ALT)" value="${esc(v.param || '')}">
+    <input type="text" class="form-control" data-v="valor" placeholder="Valor" inputmode="decimal" value="${esc(v.valor || '')}">
+    <input type="text" class="form-control" data-v="unidad" placeholder="Unidad" value="${esc(v.unidad || '')}">
+    <input type="text" class="form-control" data-v="ref" placeholder="Rango (0–153)" value="${esc(v.ref || '')}">
+    <button type="button" class="quitar-valor" data-quitar-valor aria-label="Quitar"><i class="bi bi-x-lg"></i></button>`;
   $('#con-valores-filas').appendChild(div);
   $('#con-bloque-valores').classList.add('abierto');
   if (!v.param) div.querySelector('input').focus();
@@ -308,11 +308,11 @@ async function pintarAdjuntosForm() {
       <span class="adj-ico">${icono(a.mime, a.nombre)}</span>
       <div class="adj-body"><b>${esc(a.nombre)}</b><small>${tamano(a.bytes)}${a.autor ? ' · ' + esc(a.autor) : ''}</small></div>
       ${urls[a.path] ? `<a class="btn ghost small" href="${urls[a.path]}" target="_blank" rel="noopener">Abrir</a>` : ''}
-      <button type="button" class="btn ghost small" data-borrar-adjunto="${a.id}" aria-label="Borrar">🗑️</button></div>`),
+      <button type="button" class="btn ghost small acc-del" data-borrar-adjunto="${a.id}" aria-label="Borrar"><i class="bi bi-trash3"></i></button></div>`),
     ...f.pendientes.map((p, i) => `<div class="adj-item pendiente">
       <span class="adj-ico">${icono(p.type, p.name)}</span>
       <div class="adj-body"><b>${esc(p.name)}</b><small>${tamano(p.size)} · se subirá al guardar</small></div>
-      <button type="button" class="btn ghost small" data-quitar-pendiente="${i}" aria-label="Quitar">✕</button></div>`),
+      <button type="button" class="btn ghost small" data-quitar-pendiente="${i}" aria-label="Quitar"><i class="bi bi-x-lg"></i></button></div>`),
   ].join('') || '<p class="vacio">Sin archivos adjuntos.</p>';
 }
 

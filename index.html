@@ -3,299 +3,455 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#faf6f0">
+  <meta name="theme-color" content="#ffffff">
   <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="Dieta Mika">
   <title>Dieta de Mika</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🐾</text></svg>">
-  <link rel="stylesheet" href="styles.css?v=5">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.13.1/font/bootstrap-icons.min.css" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css?v=8">
 </head>
 <body>
 
   <!-- ============ LOGIN ============ -->
   <section id="login" class="login hidden">
-    <div class="login-card">
-      <div class="logo">🐾</div>
-      <h1>Dieta de Mika</h1>
-      <p class="muted">Registro compartido de comidas y seguimiento</p>
-      <form id="login-form">
-        <label>Email
-          <input type="email" id="login-email" autocomplete="username" required>
-        </label>
-        <label>Contraseña
-          <input type="password" id="login-pass" autocomplete="current-password" required>
-        </label>
-        <button class="btn primary full" type="submit">Entrar</button>
-        <p id="login-error" class="error"></p>
-      </form>
+    <div class="login-card card border-0">
+      <div class="card-body p-4 p-sm-5">
+        <div class="logo">🐾</div>
+        <h1 class="h3 fw-bold text-center mb-1">Dieta de Mika</h1>
+        <p class="text-secondary text-center mb-4">Registro compartido de comidas, salud y medicación</p>
+        <form id="login-form">
+          <div class="mb-3">
+            <label class="form-label" for="login-email">Email</label>
+            <div class="input-group">
+              <span class="input-group-text"><i class="bi bi-envelope"></i></span>
+              <input type="email" class="form-control" id="login-email" autocomplete="username" required>
+            </div>
+          </div>
+          <div class="mb-4">
+            <label class="form-label" for="login-pass">Contraseña</label>
+            <div class="input-group">
+              <span class="input-group-text"><i class="bi bi-lock"></i></span>
+              <input type="password" class="form-control" id="login-pass" autocomplete="current-password" required>
+            </div>
+          </div>
+          <button class="btn btn-primary btn-lg w-100" type="submit"><i class="bi bi-box-arrow-in-right"></i> Entrar</button>
+          <p id="login-error" class="error mt-3 mb-0 text-center"></p>
+        </form>
+      </div>
     </div>
   </section>
 
   <!-- ============ APP ============ -->
-  <div id="app" class="hidden">
-    <header class="topbar">
-      <div>
-        <h1>Mika <span class="paw">🐾</span></h1>
-        <p id="fase-badge" class="badge">Fase 1</p>
-      </div>
-      <div id="sync" class="sync" title="Sincronizado">●</div>
-    </header>
+  <div id="app" class="app hidden">
 
-    <main>
-      <!-- ---------- HOY ---------- -->
+    <!-- Cabecera (móvil/tablet) · menú lateral (PC) -->
+    <aside class="app-side">
+      <div class="brand">
+        <div class="brand-avatar">🐾</div>
+        <div class="brand-text">
+          <h1>Mika</h1>
+          <span id="fase-badge" class="fase-badge">Fase 1</span>
+        </div>
+        <span id="sync" class="sync" title="Sincronizado"><i class="bi bi-circle-fill"></i></span>
+      </div>
+
+      <nav class="app-nav" aria-label="Secciones">
+        <button type="button" data-view="hoy" class="active"><i class="bi bi-calendar-heart"></i><span>Hoy</span></button>
+        <button type="button" data-view="historial"><i class="bi bi-graph-up-arrow"></i><span>Historial</span></button>
+        <button type="button" data-view="consultas"><i class="bi bi-clipboard2-pulse"></i><span>Consultas</span></button>
+        <button type="button" data-view="medicacion"><i class="bi bi-capsule"></i><span>Medicación</span></button>
+        <button type="button" data-view="plan"><i class="bi bi-calendar3"></i><span>Plan</span></button>
+      </nav>
+
+      <div class="side-foot d-none d-lg-block">
+        <p class="mb-1"><i class="bi bi-heart-pulse"></i> Dieta para pancreatitis</p>
+        <p class="mb-0 opacity-75">Pauta GourmVet · Ornella Ceresi</p>
+      </div>
+    </aside>
+
+    <main class="app-main">
+
+      <!-- ================= HOY ================= -->
       <section id="view-hoy" class="view">
-        <div class="date-nav">
-          <button class="icon-btn" id="dia-prev" aria-label="Día anterior">‹</button>
-          <div class="date-label">
-            <strong id="fecha-texto">Hoy</strong>
-            <input type="date" id="fecha-input">
+        <div class="view-head">
+          <div class="date-nav">
+            <button class="btn-round" id="dia-prev" aria-label="Día anterior"><i class="bi bi-chevron-left"></i></button>
+            <div class="date-label">
+              <small>Registros del día</small>
+              <strong id="fecha-texto">Hoy</strong>
+              <input type="date" id="fecha-input" aria-label="Elegir fecha">
+            </div>
+            <button class="btn-round" id="dia-next" aria-label="Día siguiente"><i class="bi bi-chevron-right"></i></button>
           </div>
-          <button class="icon-btn" id="dia-next" aria-label="Día siguiente">›</button>
         </div>
 
-        <div id="citas-dia"></div>
+        <div class="row g-3">
+          <!-- Columna 1 -->
+          <div class="col-12 col-md-6 col-xxl-4 d-flex flex-column gap-3">
+            <div id="citas-dia"></div>
+            <div id="meds-dia"></div>
 
-        <article class="card fase-dia-card" id="fase-dia-card">
-          <div class="card-head">
-            <h2>Fase del día</h2>
-            <span id="fase-dia-estado" class="chip"></span>
+            <article class="card fase-dia-card" id="fase-dia-card">
+              <div class="card-body">
+                <div class="card-head">
+                  <h2><i class="bi bi-flag"></i> Fase del día</h2>
+                  <span id="fase-dia-estado" class="chip"></span>
+                </div>
+                <p id="fase-dia-plan" class="fase-plan-txt"></p>
+                <p class="label">Fase realizada este día</p>
+                <div class="chips wrap" id="fase-hecha-chips"></div>
+                <p class="hint">Por defecto se usa la del plan. Si ese día hicisteis otra, márcala aquí.</p>
+              </div>
+            </article>
+
+            <div id="alerta" class="alerta hidden"></div>
+
+            <article class="card">
+              <div class="card-body">
+                <div class="card-head">
+                  <h2><i class="bi bi-pie-chart"></i> Total del día</h2>
+                  <span id="fase-dia" class="chip"></span>
+                </div>
+                <div id="resumen-nutri" class="nutri-row"></div>
+                <div id="progreso"></div>
+                <p class="hint mb-0">Pesos siempre en cocinado. Sin pasarse.</p>
+              </div>
+            </article>
           </div>
-          <p id="fase-dia-plan" class="fase-plan-txt"></p>
-          <p class="label">Fase realizada este día</p>
-          <div class="chips wrap" id="fase-hecha-chips"></div>
-          <p class="hint">Por defecto se usa la del plan. Si ese día hicisteis otra, márcala aquí: se usará para los objetivos, las tomas y el informe.</p>
-        </article>
 
-        <div id="alerta" class="alerta hidden"></div>
+          <!-- Columna 2 -->
+          <div class="col-12 col-md-6 col-xxl-4 d-flex flex-column gap-3">
+            <article class="card card-accent">
+              <div class="card-body">
+                <div class="card-head">
+                  <h2 id="form-titulo">Registrar toma</h2>
+                  <button class="btn btn-light btn-sm hidden" id="cancelar-edicion" type="button"><i class="bi bi-x-lg"></i> Cancelar</button>
+                </div>
+                <form id="toma-form">
+                  <div class="chips" id="toma-chips"></div>
+                  <div class="mt-3">
+                    <div class="d-flex justify-content-between align-items-baseline">
+                      <label class="form-label" for="toma-hora">Hora <span class="hora-modo" id="toma-hora-modo"></span></label>
+                      <button type="button" class="btn btn-link btn-sm p-0 hidden" id="toma-hora-ahora"><i class="bi bi-arrow-clockwise"></i> Usar hora actual</button>
+                    </div>
+                    <input type="time" class="form-control" id="toma-hora">
+                  </div>
+                  <div class="form-check form-switch switch-line">
+                    <input class="form-check-input" type="checkbox" role="switch" id="toma-proporcional" checked>
+                    <label class="form-check-label" for="toma-proporcional">⚖️ Recalcular el resto en proporción al escribir un ingrediente</label>
+                  </div>
+                  <div id="ingredientes-form" class="ing-grid"></div>
+                  <div class="d-flex flex-wrap gap-2 mt-3">
+                    <button type="button" class="btn btn-soft btn-sm" id="btn-sugerido"><i class="bi bi-magic"></i> Rellenar sugerido</button>
+                    <button type="button" class="btn btn-soft btn-sm" id="btn-extra"><i class="bi bi-plus-lg"></i> Otro ingrediente</button>
+                  </div>
+                  <div id="extra-select" class="hidden mt-2">
+                    <select class="form-select" id="extra-ing"></select>
+                  </div>
+                  <div class="mt-3">
+                    <label class="form-label" for="toma-notas">Notas</label>
+                    <input type="text" class="form-control" id="toma-notas" placeholder="Ej.: se dejó un poco de patata">
+                  </div>
+                  <div class="nutri-preview" id="toma-preview"></div>
+                  <button class="btn btn-primary btn-lg w-100 mt-2" type="submit" id="btn-guardar-toma">Guardar toma</button>
+                </form>
+              </div>
+            </article>
 
-        <article class="card">
-          <div class="card-head">
-            <h2>Total del día</h2>
-            <span id="fase-dia" class="chip"></span>
+            <article class="card">
+              <div class="card-body">
+                <h2 class="mb-3"><i class="bi bi-list-check"></i> Tomas registradas</h2>
+                <div id="lista-tomas"></div>
+              </div>
+            </article>
           </div>
-          <div id="resumen-nutri" class="nutri-row"></div>
-          <div id="progreso"></div>
-          <p class="hint">Pesos siempre en cocinado. No hace falta precisión absoluta, pero sin pasarse.</p>
-        </article>
 
-        <article class="card">
-          <div class="card-head">
-            <h2 id="form-titulo">Registrar toma</h2>
-            <button class="btn ghost small hidden" id="cancelar-edicion" type="button">Cancelar</button>
-          </div>
-          <form id="toma-form">
-            <div class="chips" id="toma-chips"></div>
-            <label class="block">Hora
-              <input type="time" id="toma-hora">
-            </label>
-            <div id="ingredientes-form" class="ing-grid"></div>
-            <div class="row-btns">
-              <button type="button" class="btn ghost small" id="btn-sugerido">✨ Rellenar sugerido</button>
-              <button type="button" class="btn ghost small" id="btn-extra">＋ Otro ingrediente</button>
+          <!-- Columna 3 -->
+          <div class="col-12 col-xxl-4">
+            <div class="row g-3">
+              <div class="col-12 col-md-6 col-xxl-12">
+                <article class="card">
+                  <div class="card-body">
+                    <div class="card-head">
+                      <h2><i class="bi bi-clipboard2-heart"></i> Cacas y vómitos</h2>
+                      <span id="eventos-chip" class="chip"></span>
+                    </div>
+                    <div class="d-flex gap-2 mb-3">
+                      <button type="button" class="btn btn-success flex-fill" id="btn-nueva-caca">💩 Añadir caca</button>
+                      <button type="button" class="btn btn-soft flex-fill" id="btn-nuevo-vomito">🤢 Añadir vómito</button>
+                    </div>
+                    <div id="lista-eventos"></div>
+                  </div>
+                </article>
+              </div>
+              <div class="col-12 col-md-6 col-xxl-12">
+                <article class="card">
+                  <div class="card-body">
+                    <div class="card-head">
+                      <h2><i class="bi bi-journal-text"></i> Resumen del día</h2>
+                      <button type="button" class="btn btn-light btn-sm hidden" id="btn-borrar-seg"><i class="bi bi-trash3"></i></button>
+                    </div>
+                    <form id="seg-form">
+                      <p class="label mt-0">Apetito</p>
+                      <div class="chips" id="apetito-chips"></div>
+                      <div class="form-check mt-3 hidden" id="wrap-protector">
+                        <input class="form-check-input" type="checkbox" id="seg-protector">
+                        <label class="form-check-label" for="seg-protector">Protector hepático dado</label>
+                      </div>
+                      <div class="mt-3">
+                        <label class="form-label" for="seg-peso">Peso (kg, opcional)</label>
+                        <input type="text" class="form-control" id="seg-peso" inputmode="decimal" autocomplete="off" placeholder="5,20">
+                      </div>
+                      <div class="mt-3">
+                        <label class="form-label" for="seg-notas">Notas</label>
+                        <textarea class="form-control" id="seg-notas" rows="2" placeholder="Energía, paseos, gestos de tragar, hierba..."></textarea>
+                      </div>
+                      <button class="btn btn-teal w-100 mt-3" type="submit"><i class="bi bi-check2-circle"></i> Guardar resumen</button>
+                      <p class="hint mb-0" id="seg-autor"></p>
+                    </form>
+                  </div>
+                </article>
+              </div>
             </div>
-            <div id="extra-select" class="hidden">
-              <select id="extra-ing"></select>
-            </div>
-            <label class="block">Notas
-              <input type="text" id="toma-notas" placeholder="Ej.: se dejó un poco de patata">
-            </label>
-            <div class="nutri-preview" id="toma-preview"></div>
-            <button class="btn primary full" type="submit" id="btn-guardar-toma">Guardar toma</button>
-          </form>
-        </article>
-
-        <article class="card">
-          <h2>Tomas registradas</h2>
-          <div id="lista-tomas"></div>
-        </article>
-
-        <article class="card">
-          <div class="card-head">
-            <h2>Cacas y vómitos</h2>
-            <span id="eventos-chip" class="chip"></span>
           </div>
-          <div class="row-btns tight">
-            <button type="button" class="btn secondary small grow" id="btn-nueva-caca">💩 Añadir caca</button>
-            <button type="button" class="btn ghost small grow" id="btn-nuevo-vomito">🤢 Añadir vómito</button>
-          </div>
-          <div id="lista-eventos"></div>
-        </article>
-
-        <article class="card">
-          <div class="card-head">
-            <h2>Resumen del día</h2>
-            <button type="button" class="btn ghost small hidden" id="btn-borrar-seg">🗑️ Borrar</button>
-          </div>
-          <form id="seg-form">
-            <p class="label">Apetito</p>
-            <div class="chips" id="apetito-chips"></div>
-            <div class="checks">
-              <label class="check hidden" id="wrap-protector"><input type="checkbox" id="seg-protector"> Protector hepático dado</label>
-            </div>
-            <label class="block">Peso (kg, opcional)
-              <input type="number" id="seg-peso" step="0.01" min="0" inputmode="decimal" placeholder="5,20">
-            </label>
-            <label class="block">Notas
-              <textarea id="seg-notas" rows="2" placeholder="Energía, paseos, gestos de tragar, hierba..."></textarea>
-            </label>
-            <button class="btn secondary full" type="submit">Guardar resumen</button>
-            <p class="hint" id="seg-autor"></p>
-          </form>
-        </article>
+        </div>
       </section>
 
-      <!-- ---------- HISTORIAL ---------- -->
+      <!-- ================= HISTORIAL ================= -->
       <section id="view-historial" class="view hidden">
-        <article class="card">
-          <h2>Informe PDF</h2>
-          <div class="chips" id="inf-tipo">
-            <button type="button" data-inf="semana" class="active">Semana</button>
-            <button type="button" data-inf="mes">Mes</button>
-            <button type="button" data-inf="rango">Fechas</button>
+        <div class="view-head">
+          <h2 class="view-title"><i class="bi bi-graph-up-arrow"></i> Historial e informes</h2>
+        </div>
+        <div class="row g-3">
+          <div class="col-12 col-lg-5 col-xl-4">
+            <article class="card card-accent">
+              <div class="card-body">
+                <h2 class="mb-3"><i class="bi bi-file-earmark-pdf"></i> Informe PDF</h2>
+                <div class="chips" id="inf-tipo">
+                  <button type="button" data-inf="semana" class="active">Semana</button>
+                  <button type="button" data-inf="mes">Mes</button>
+                  <button type="button" data-inf="rango">Fechas</button>
+                </div>
+                <div id="inf-semana" class="mt-3">
+                  <label class="form-label" for="inf-dia">Cualquier día de la semana</label>
+                  <input type="date" class="form-control" id="inf-dia">
+                </div>
+                <div id="inf-mes" class="mt-3 hidden">
+                  <label class="form-label" for="inf-mes-input">Mes</label>
+                  <input type="month" class="form-control" id="inf-mes-input">
+                </div>
+                <div id="inf-rango" class="mt-3 hidden">
+                  <div class="row g-2">
+                    <div class="col-6"><label class="form-label" for="inf-desde">Desde</label><input type="date" class="form-control" id="inf-desde"></div>
+                    <div class="col-6"><label class="form-label" for="inf-hasta">Hasta</label><input type="date" class="form-control" id="inf-hasta"></div>
+                  </div>
+                </div>
+                <p class="hint" id="inf-periodo"></p>
+                <div class="form-check form-switch my-3">
+                  <input class="form-check-input" type="checkbox" role="switch" id="inf-fotos" checked>
+                  <label class="form-check-label" for="inf-fotos">Incluir fotos</label>
+                </div>
+                <button type="button" class="btn btn-primary btn-lg w-100" id="btn-informe"><i class="bi bi-file-earmark-arrow-down"></i> Generar PDF</button>
+                <p class="hint" id="inf-estado"></p>
+                <div class="d-flex gap-2 hidden" id="inf-listo">
+                  <button type="button" class="btn btn-teal flex-fill" id="inf-descargar"><i class="bi bi-download"></i> Descargar</button>
+                  <button type="button" class="btn btn-soft flex-fill hidden" id="inf-compartir"><i class="bi bi-share"></i> Compartir</button>
+                </div>
+              </div>
+            </article>
           </div>
-          <div id="inf-semana" class="inf-campos">
-            <label class="block">Cualquier día de la semana
-              <input type="date" id="inf-dia">
-            </label>
+          <div class="col-12 col-lg-7 col-xl-8">
+            <article class="card">
+              <div class="card-body">
+                <div class="card-head">
+                  <h2><i class="bi bi-clock-history"></i> Últimos 30 días</h2>
+                  <button class="btn btn-light btn-sm" id="btn-csv"><i class="bi bi-filetype-csv"></i> CSV</button>
+                </div>
+                <div id="grafico"></div>
+                <div id="lista-historial" class="hist-grid"></div>
+              </div>
+            </article>
           </div>
-          <div id="inf-mes" class="inf-campos hidden">
-            <label class="block">Mes
-              <input type="month" id="inf-mes-input">
-            </label>
-          </div>
-          <div id="inf-rango" class="inf-campos hidden two-cols">
-            <label class="block">Desde <input type="date" id="inf-desde"></label>
-            <label class="block">Hasta <input type="date" id="inf-hasta"></label>
-          </div>
-          <p class="hint" id="inf-periodo"></p>
-          <div class="checks">
-            <label class="check"><input type="checkbox" id="inf-fotos" checked> Incluir fotos</label>
-          </div>
-          <button type="button" class="btn primary full" id="btn-informe">📄 Generar PDF</button>
-          <p class="hint" id="inf-estado"></p>
-          <div class="row-btns hidden" id="inf-listo">
-            <button type="button" class="btn secondary small grow" id="inf-descargar">⬇ Descargar</button>
-            <button type="button" class="btn ghost small grow hidden" id="inf-compartir">📤 Compartir</button>
-          </div>
-        </article>
-
-        <article class="card">
-          <div class="card-head">
-            <h2>Últimos 30 días</h2>
-            <button class="btn ghost small" id="btn-csv">⬇ CSV</button>
-          </div>
-          <div id="grafico"></div>
-          <div id="lista-historial"></div>
-        </article>
+        </div>
       </section>
 
-      <!-- ---------- CONSULTAS ---------- -->
+      <!-- ================= CONSULTAS ================= -->
       <section id="view-consultas" class="view hidden">
-        <button type="button" class="btn primary full" id="btn-nueva-consulta">＋ Nueva consulta o prueba</button>
+        <div class="view-head d-flex flex-wrap align-items-center justify-content-between gap-2">
+          <h2 class="view-title"><i class="bi bi-clipboard2-pulse"></i> Consultas y pruebas</h2>
+          <button type="button" class="btn btn-primary" id="btn-nueva-consulta"><i class="bi bi-plus-lg"></i> Nueva consulta o prueba</button>
+        </div>
         <div class="chips wrap con-filtro" id="con-filtro"></div>
-        <article class="card">
-          <h2>Próximas citas</h2>
-          <div id="con-proximas"></div>
-        </article>
-        <article class="card">
-          <h2>Historial</h2>
-          <div id="con-historial"></div>
-        </article>
-        <article class="card">
-          <h2>Evolución de valores</h2>
-          <div id="con-valores"></div>
-          <p class="hint">Rojo = fuera del rango de referencia que indicaste. Toca un valor para abrir su consulta.</p>
-        </article>
+        <div class="row g-3">
+          <div class="col-12 col-lg-7 col-xl-8 order-2 order-lg-1">
+            <article class="card">
+              <div class="card-body">
+                <h2 class="mb-3"><i class="bi bi-archive"></i> Historial</h2>
+                <div id="con-historial"></div>
+              </div>
+            </article>
+          </div>
+          <div class="col-12 col-lg-5 col-xl-4 order-1 order-lg-2">
+            <article class="card card-accent mb-3">
+              <div class="card-body">
+                <h2 class="mb-3"><i class="bi bi-calendar-event"></i> Próximas citas</h2>
+                <div id="con-proximas"></div>
+              </div>
+            </article>
+            <article class="card">
+              <div class="card-body">
+                <h2 class="mb-3"><i class="bi bi-activity"></i> Evolución de valores</h2>
+                <div id="con-valores"></div>
+                <p class="hint mb-0">Rojo = fuera del rango de referencia. Toca un valor para abrir su consulta.</p>
+              </div>
+            </article>
+          </div>
+        </div>
       </section>
 
-      <!-- ---------- PLAN ---------- -->
+      <!-- ================= MEDICACIÓN ================= -->
+      <section id="view-medicacion" class="view hidden">
+        <div class="view-head d-flex flex-wrap align-items-center justify-content-between gap-2">
+          <h2 class="view-title"><i class="bi bi-capsule"></i> Medicación</h2>
+          <button type="button" class="btn btn-primary" id="btn-nuevo-med"><i class="bi bi-plus-lg"></i> Nuevo medicamento</button>
+        </div>
+        <div class="row g-3">
+          <div class="col-12 col-lg-6">
+            <article class="card card-accent">
+              <div class="card-body">
+                <h2 class="mb-3"><i class="bi bi-hourglass-split"></i> En tratamiento y pendientes</h2>
+                <div id="med-activos"></div>
+              </div>
+            </article>
+          </div>
+          <div class="col-12 col-lg-6">
+            <article class="card">
+              <div class="card-body">
+                <h2 class="mb-3"><i class="bi bi-archive"></i> Historial de medicación</h2>
+                <div id="med-historial"></div>
+              </div>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================= PLAN ================= -->
       <section id="view-plan" class="view hidden">
-        <article class="card">
-          <h2>Planificación de fases</h2>
-          <p class="hint" style="margin-top:0">Rellena automáticamente desde una fecha o ajusta a mano el inicio y el fin de cada fase.</p>
-          <div class="two-cols">
-            <label class="block">Empieza el
-              <input type="date" id="plan-auto-inicio">
-            </label>
-            <label class="block">Duración
-              <select id="plan-auto-modo">
-                <option value="max">Larga (máximo)</option>
-                <option value="min">Corta (mínimo)</option>
-              </select>
-            </label>
-          </div>
-          <button type="button" class="btn ghost full" id="btn-plan-auto">✨ Rellenar fechas automáticamente</button>
-          <form id="plan-form">
-            <div id="plan-filas"></div>
-            <button class="btn primary full" type="submit">Guardar plan</button>
-            <p class="hint" id="plan-resumen"></p>
-          </form>
-        </article>
+        <div class="view-head">
+          <h2 class="view-title"><i class="bi bi-calendar3"></i> Plan de la dieta</h2>
+        </div>
+        <div class="row g-3">
+          <div class="col-12 col-lg-5 col-xl-4">
+            <article class="card card-accent mb-3">
+              <div class="card-body">
+                <h2 class="mb-2"><i class="bi bi-calendar-range"></i> Planificación de fases</h2>
+                <p class="hint mt-0">Rellena automáticamente desde una fecha o ajusta a mano cada fase.</p>
+                <div class="row g-2">
+                  <div class="col-6">
+                    <label class="form-label" for="plan-auto-inicio">Empieza el</label>
+                    <input type="date" class="form-control" id="plan-auto-inicio">
+                  </div>
+                  <div class="col-6">
+                    <label class="form-label" for="plan-auto-modo">Duración</label>
+                    <select class="form-select" id="plan-auto-modo">
+                      <option value="max">Larga (máx.)</option>
+                      <option value="min">Corta (mín.)</option>
+                    </select>
+                  </div>
+                </div>
+                <button type="button" class="btn btn-soft w-100 mt-3" id="btn-plan-auto"><i class="bi bi-magic"></i> Rellenar fechas automáticamente</button>
+                <form id="plan-form">
+                  <div id="plan-filas"></div>
+                  <button class="btn btn-primary w-100 mt-3" type="submit"><i class="bi bi-save"></i> Guardar plan</button>
+                  <p class="hint mb-0" id="plan-resumen"></p>
+                </form>
+              </div>
+            </article>
 
-        <article class="card">
-          <div class="card-head">
-            <button type="button" class="icon-btn small" id="cal-prev" aria-label="Mes anterior">‹</button>
-            <h2 id="cal-titulo">Calendario</h2>
-            <button type="button" class="icon-btn small" id="cal-next" aria-label="Mes siguiente">›</button>
-          </div>
-          <div class="cal" id="cal"></div>
-          <div class="cal-leyenda" id="cal-leyenda"></div>
-          <p class="hint">Toca un día para ir a sus registros. ● = hay registros ese día. Borde discontinuo = la fase hecha fue distinta de la planificada.</p>
-        </article>
+            <article class="card mb-3">
+              <div class="card-body">
+                <div class="card-head">
+                  <button type="button" class="btn-round sm" id="cal-prev" aria-label="Mes anterior"><i class="bi bi-chevron-left"></i></button>
+                  <h2 id="cal-titulo">Calendario</h2>
+                  <button type="button" class="btn-round sm" id="cal-next" aria-label="Mes siguiente"><i class="bi bi-chevron-right"></i></button>
+                </div>
+                <div class="cal" id="cal"></div>
+                <div class="cal-leyenda" id="cal-leyenda"></div>
+                <p class="hint mb-0">Toca un día para ir a sus registros. ● = hay registros. Borde rojo = fase distinta a la planificada.</p>
+              </div>
+            </article>
 
-        <div id="plan-fases"></div>
-        <article class="card">
-          <h2>Normas generales</h2>
-          <ul class="normas">
-            <li>3 tomas al día, evitando tomas grandes.</li>
-            <li>Sin snacks, suplementos ni grasas no indicadas. Nada crudo.</li>
-            <li>Cocinado hervido; aprovechar el caldo.</li>
-            <li>Servir templado. Calentar con agua, nunca con aceite.</li>
-            <li>Nevera 3–4 días; el resto al congelador.</li>
-          </ul>
-        </article>
-        <article class="card">
-          <h2>Dieta de rescate</h2>
-          <ul class="normas">
-            <li><b>Diarrea líquida:</b> ayuno mínimo 8 h. Después solo sopa de moro (400–600 g de zanahoria cocida) en 4–5 tomas. Si mejora, al día siguiente ½ dieta sin vísceras + ½ de la sopa.</li>
-            <li><b>Heces blandas:</b> pollo 100–150 g + sopa de moro 200–250 g, 1–2 días, y volver poco a poco.</li>
-            <li><b>Vómitos:</b> ayuno + dieta de rescate en tomas pequeñas. Si sigue vomitando, a la clínica.</li>
-          </ul>
-        </article>
-        <article class="card">
-          <h2>Tu cuenta</h2>
-          <form id="nombre-form" class="fase-form">
-            <label>Tu nombre (aparece en los registros)
-              <input type="text" id="nombre-input" maxlength="30">
-            </label>
-            <button class="btn secondary full" type="submit">Guardar nombre</button>
-          </form>
-          <button class="btn ghost full" id="btn-logout">Cerrar sesión</button>
-          <p class="hint" id="version"></p>
-          <p class="hint">Valores nutricionales aproximados (tablas USDA, alimentos cocidos). Sirven para comparar días; la referencia es la pauta de la veterinaria.</p>
-        </article>
+            <article class="card">
+              <div class="card-body">
+                <h2 class="mb-3"><i class="bi bi-person-circle"></i> Tu cuenta</h2>
+                <form id="nombre-form">
+                  <label class="form-label" for="nombre-input">Tu nombre (aparece en los registros)</label>
+                  <div class="input-group">
+                    <input type="text" class="form-control" id="nombre-input" maxlength="30">
+                    <button class="btn btn-teal" type="submit">Guardar</button>
+                  </div>
+                </form>
+                <button class="btn btn-outline-secondary w-100 mt-3" id="btn-logout"><i class="bi bi-box-arrow-right"></i> Cerrar sesión</button>
+                <p class="hint" id="version"></p>
+                <p class="hint mb-0">Valores nutricionales aproximados (tablas USDA, alimentos cocidos). La referencia es la pauta de la veterinaria.</p>
+              </div>
+            </article>
+          </div>
+
+          <div class="col-12 col-lg-7 col-xl-8">
+            <div id="plan-fases" class="row row-cols-1 row-cols-xl-2 g-3"></div>
+            <div class="row g-3 mt-0">
+              <div class="col-12 col-xl-6">
+                <article class="card h-100">
+                  <div class="card-body">
+                    <h2 class="mb-2"><i class="bi bi-info-circle"></i> Normas generales</h2>
+                    <ul class="normas">
+                      <li>3 tomas al día, evitando tomas grandes.</li>
+                      <li>Sin snacks, suplementos ni grasas no indicadas. Nada crudo.</li>
+                      <li>Cocinado hervido; aprovechar el caldo.</li>
+                      <li>Servir templado. Calentar con agua, nunca con aceite.</li>
+                      <li>Nevera 3–4 días; el resto al congelador.</li>
+                    </ul>
+                  </div>
+                </article>
+              </div>
+              <div class="col-12 col-xl-6">
+                <article class="card h-100 card-warn">
+                  <div class="card-body">
+                    <h2 class="mb-2"><i class="bi bi-exclamation-triangle"></i> Dieta de rescate</h2>
+                    <ul class="normas">
+                      <li><b>Diarrea líquida:</b> ayuno mínimo 8 h. Después solo sopa de moro (400–600 g de zanahoria cocida) en 4–5 tomas. Si mejora, al día siguiente ½ dieta sin vísceras + ½ de la sopa.</li>
+                      <li><b>Heces blandas:</b> pollo 100–150 g + sopa de moro 200–250 g, 1–2 días, y volver poco a poco.</li>
+                      <li><b>Vómitos:</b> ayuno + dieta de rescate en tomas pequeñas. Si sigue vomitando, a la clínica.</li>
+                    </ul>
+                  </div>
+                </article>
+              </div>
+            </div>
+          </div>
+        </div>
       </section>
     </main>
-
-    <nav class="bottom-nav">
-      <button data-view="hoy" class="active"><span>🍽️</span>Hoy</button>
-      <button data-view="historial"><span>📈</span>Historial</button>
-      <button data-view="consultas"><span>🩺</span>Consultas</button>
-      <button data-view="plan"><span>📋</span>Plan</button>
-    </nav>
   </div>
 
   <!-- ============ DIÁLOGO: CACA / VÓMITO ============ -->
   <dialog id="ev-dialog" class="sheet">
     <form id="ev-form">
-      <div class="card-head sheet-head">
+      <div class="sheet-head">
         <h2 id="ev-titulo">Nueva caca</h2>
-        <button type="button" class="icon-btn small" id="ev-cerrar" aria-label="Cerrar">✕</button>
+        <button type="button" class="btn-round sm" id="ev-cerrar" aria-label="Cerrar"><i class="bi bi-x-lg"></i></button>
       </div>
       <div class="chips" id="ev-tipo"></div>
-      <label class="block">Hora
-        <input type="time" id="ev-hora" required>
-      </label>
+      <div class="mt-3">
+        <label class="form-label" for="ev-hora">Hora</label>
+        <input type="time" class="form-control" id="ev-hora" required>
+      </div>
 
       <div id="ev-campos-heces">
         <p class="label">Consistencia</p>
@@ -308,96 +464,144 @@
         <div class="chips wrap" id="ev-contenido"></div>
       </div>
 
-      <div class="checks">
-        <label class="check" id="ev-wrap-moco"><input type="checkbox" id="ev-moco"> Moco</label>
-        <label class="check"><input type="checkbox" id="ev-sangre"> Sangre</label>
-      </div>
-
-      <p class="label">Foto</p>
-      <div class="foto-box">
-        <img id="ev-foto-preview" class="hidden" alt="Foto">
-        <div class="row-btns tight">
-          <label class="btn ghost small file-btn">📷 Hacer / elegir foto
-            <input type="file" id="ev-foto" accept="image/*" hidden>
-          </label>
-          <button type="button" class="btn ghost small hidden" id="ev-foto-quitar">Quitar foto</button>
+      <div class="d-flex flex-wrap gap-4 mt-3">
+        <div class="form-check" id="ev-wrap-moco">
+          <input class="form-check-input" type="checkbox" id="ev-moco">
+          <label class="form-check-label" for="ev-moco">Moco</label>
+        </div>
+        <div class="form-check">
+          <input class="form-check-input" type="checkbox" id="ev-sangre">
+          <label class="form-check-label" for="ev-sangre">Sangre</label>
         </div>
       </div>
 
-      <label class="block">Notas
-        <textarea id="ev-notas" rows="2" placeholder="Olor, cantidad, esfuerzo, después de qué toma..."></textarea>
+      <div class="label-linea"><p class="label">Fotos</p><span class="hint" id="ev-fotos-txt"></span></div>
+      <div class="fotos-grid hidden" id="ev-fotos"></div>
+      <label class="btn btn-soft btn-sm file-btn"><i class="bi bi-camera"></i> Añadir fotos
+        <input type="file" id="ev-foto" accept="image/*" multiple hidden>
       </label>
-      <button class="btn primary full" type="submit" id="ev-guardar">Guardar</button>
-      <button type="button" class="btn ghost full danger hidden" id="ev-borrar">🗑️ Borrar registro</button>
+
+      <div class="mt-3">
+        <label class="form-label" for="ev-notas">Notas</label>
+        <textarea class="form-control" id="ev-notas" rows="2" placeholder="Olor, cantidad, esfuerzo, después de qué toma..."></textarea>
+      </div>
+      <div class="sheet-foot">
+        <button class="btn btn-primary btn-lg w-100" type="submit" id="ev-guardar">Guardar</button>
+        <button type="button" class="btn btn-outline-danger w-100 mt-2 hidden" id="ev-borrar"><i class="bi bi-trash3"></i> Borrar registro</button>
+      </div>
     </form>
   </dialog>
 
   <!-- ============ DIÁLOGO: CONSULTA ============ -->
-  <dialog id="con-dialog" class="sheet">
+  <dialog id="con-dialog" class="sheet sheet-lg">
     <form id="con-form">
-      <div class="card-head sheet-head">
+      <div class="sheet-head">
         <h2 id="con-titulo-dlg">Consulta</h2>
-        <button type="button" class="icon-btn small" id="con-cerrar" aria-label="Cerrar">✕</button>
+        <button type="button" class="btn-round sm" id="con-cerrar" aria-label="Cerrar"><i class="bi bi-x-lg"></i></button>
       </div>
       <div class="chips wrap" id="con-tipo"></div>
-      <div class="chips" id="con-estado"></div>
-      <div class="two-cols">
-        <label class="block">Fecha <input type="date" id="con-fecha" required></label>
-        <label class="block">Hora <input type="time" id="con-hora"></label>
+      <div class="chips mt-2" id="con-estado"></div>
+      <div class="row g-2 mt-1">
+        <div class="col-6"><label class="form-label" for="con-fecha">Fecha</label><input type="date" class="form-control" id="con-fecha" required></div>
+        <div class="col-6"><label class="form-label" for="con-hora">Hora</label><input type="time" class="form-control" id="con-hora"></div>
+        <div class="col-12"><label class="form-label" for="con-titulo">Título</label><input type="text" class="form-control" id="con-titulo" maxlength="120" required></div>
+        <div class="col-12 col-sm-6"><label class="form-label" for="con-profesional">Profesional</label><input type="text" class="form-control" id="con-profesional" placeholder="Nombre"></div>
+        <div class="col-12 col-sm-6"><label class="form-label" for="con-centro">Centro</label><input type="text" class="form-control" id="con-centro" placeholder="Clínica"></div>
+        <div class="col-12"><label class="form-label" for="con-resumen">Motivo, hallazgos y diagnóstico</label><textarea class="form-control" id="con-resumen" rows="4"></textarea></div>
+        <div class="col-12"><label class="form-label" for="con-indicaciones">Tratamiento e indicaciones</label><textarea class="form-control" id="con-indicaciones" rows="3"></textarea></div>
       </div>
-      <label class="block">Título <input type="text" id="con-titulo" maxlength="120" required></label>
-      <div class="two-cols">
-        <label class="block">Profesional <input type="text" id="con-profesional" placeholder="Nombre"></label>
-        <label class="block">Centro <input type="text" id="con-centro" placeholder="Clínica"></label>
-      </div>
-      <label class="block">Motivo, hallazgos y diagnóstico
-        <textarea id="con-resumen" rows="4"></textarea>
-      </label>
-      <label class="block">Tratamiento e indicaciones
-        <textarea id="con-indicaciones" rows="3"></textarea>
-      </label>
 
       <div id="con-bloque-valores" class="bloque-valores">
         <p class="label">Valores de la prueba</p>
         <div id="con-valores-filas"></div>
       </div>
-      <button type="button" class="btn ghost small" id="con-add-valor">＋ Añadir valor (ALT, BUN…)</button>
+      <button type="button" class="btn btn-soft btn-sm mt-2" id="con-add-valor"><i class="bi bi-plus-lg"></i> Añadir valor (ALT, BUN…)</button>
 
-      <div class="two-cols">
-        <label class="block">Peso (kg) <input type="number" id="con-peso" step="0.01" min="0" inputmode="decimal"></label>
-        <label class="block">Próxima revisión <input type="date" id="con-proxima"></label>
+      <div class="row g-2 mt-1">
+        <div class="col-6"><label class="form-label" for="con-peso">Peso (kg)</label><input type="text" class="form-control" id="con-peso" inputmode="decimal" autocomplete="off" placeholder="5,20"></div>
+        <div class="col-6"><label class="form-label" for="con-proxima">Próxima revisión</label><input type="date" class="form-control" id="con-proxima"></div>
       </div>
 
       <p class="label">Archivos (informes, resultados, fotos)</p>
       <div id="con-adjuntos"></div>
-      <label class="btn ghost small file-btn">📎 Adjuntar archivos
+      <label class="btn btn-soft btn-sm file-btn"><i class="bi bi-paperclip"></i> Adjuntar archivos
         <input type="file" id="con-archivos" accept="application/pdf,image/*" multiple hidden>
       </label>
 
-      <button class="btn primary full" type="submit" id="con-guardar">Guardar</button>
-      <button type="button" class="btn ghost full hidden" id="con-ir-dia">📅 Ver registros de ese día</button>
-      <button type="button" class="btn ghost full danger hidden" id="con-borrar">🗑️ Borrar consulta</button>
-      <p class="hint" id="con-autor"></p>
+      <div class="sheet-foot">
+        <button class="btn btn-primary btn-lg w-100" type="submit" id="con-guardar">Guardar</button>
+        <button type="button" class="btn btn-light w-100 mt-2 hidden" id="con-ir-dia"><i class="bi bi-calendar-day"></i> Ver registros de ese día</button>
+        <button type="button" class="btn btn-outline-danger w-100 mt-2 hidden" id="con-borrar"><i class="bi bi-trash3"></i> Borrar consulta</button>
+        <p class="hint mb-0" id="con-autor"></p>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- ============ DIÁLOGO: MEDICAMENTO ============ -->
+  <dialog id="med-dialog" class="sheet sheet-lg">
+    <form id="med-form">
+      <div class="sheet-head">
+        <h2 id="med-titulo-dlg">Medicamento</h2>
+        <button type="button" class="btn-round sm" id="med-cerrar" aria-label="Cerrar"><i class="bi bi-x-lg"></i></button>
+      </div>
+      <div class="row g-2">
+        <div class="col-12 col-sm-7"><label class="form-label" for="med-nombre">Nombre del medicamento</label><input type="text" class="form-control" id="med-nombre" maxlength="120" placeholder="Ej.: Prolivet" required></div>
+        <div class="col-12 col-sm-5"><label class="form-label" for="med-principio">Principio activo</label><input type="text" class="form-control" id="med-principio" placeholder="Opcional"></div>
+      </div>
+      <p class="label">Estado</p>
+      <div class="chips wrap" id="med-estado"></div>
+      <p class="label">Vía</p>
+      <div class="chips wrap" id="med-via"></div>
+      <div class="row g-2 mt-1">
+        <div class="col-6"><label class="form-label" for="med-dosis">Dosis</label><input type="text" class="form-control" id="med-dosis" placeholder="½ comprimido"></div>
+        <div class="col-6"><label class="form-label" for="med-frecuencia">Frecuencia</label><input type="text" class="form-control" id="med-frecuencia" placeholder="cada 12 h"></div>
+        <div class="col-6"><label class="form-label" for="med-inicio">Inicio</label><input type="date" class="form-control" id="med-inicio"></div>
+        <div class="col-6"><label class="form-label" for="med-fin">Fin</label><input type="date" class="form-control" id="med-fin"></div>
+        <div class="col-12"><label class="form-label" for="med-motivo">Motivo</label><input type="text" class="form-control" id="med-motivo" placeholder="Para qué se lo han recetado"></div>
+        <div class="col-12"><label class="form-label" for="med-instrucciones">Cómo dárselo (descripción de uso)</label><textarea class="form-control" id="med-instrucciones" rows="4" placeholder="Con comida, triturado, cuántos días, qué hacer si vomita..."></textarea></div>
+        <div class="col-12 col-sm-6"><label class="form-label" for="med-prescrito">Recetado por</label><input type="text" class="form-control" id="med-prescrito" placeholder="Veterinario / clínica"></div>
+        <div class="col-12 col-sm-6"><label class="form-label" for="med-consulta">Consulta relacionada</label><select class="form-select" id="med-consulta"><option value="">— Sin vincular —</option></select></div>
+        <div class="col-12"><label class="form-label" for="med-notas">Notas</label><textarea class="form-control" id="med-notas" rows="2" placeholder="Precio, dónde se compra, efectos..."></textarea></div>
+      </div>
+
+      <p class="label">Fotos y receta</p>
+      <div id="med-adjuntos"></div>
+      <div class="d-flex flex-wrap gap-2">
+        <label class="btn btn-soft btn-sm file-btn"><i class="bi bi-camera"></i> Foto del medicamento
+          <input type="file" id="med-fotos-input" accept="image/*" multiple hidden>
+        </label>
+        <label class="btn btn-soft btn-sm file-btn"><i class="bi bi-file-earmark-medical"></i> Receta / prospecto
+          <input type="file" id="med-receta-input" accept="application/pdf,image/*" multiple hidden>
+        </label>
+      </div>
+
+      <div class="sheet-foot">
+        <button class="btn btn-primary btn-lg w-100" type="submit" id="med-guardar">Guardar</button>
+        <button type="button" class="btn btn-outline-danger w-100 mt-2 hidden" id="med-borrar"><i class="bi bi-trash3"></i> Borrar medicamento</button>
+        <p class="hint mb-0" id="med-autor"></p>
+      </div>
     </form>
   </dialog>
 
   <!-- ============ VISOR DE FOTO ============ -->
   <dialog id="foto-dialog" class="visor">
     <img id="foto-grande" alt="Foto">
+    <button type="button" class="visor-nav prev hidden" id="foto-prev" aria-label="Foto anterior"><i class="bi bi-chevron-left"></i></button>
+    <button type="button" class="visor-nav next hidden" id="foto-next" aria-label="Foto siguiente"><i class="bi bi-chevron-right"></i></button>
     <p id="foto-pie"></p>
   </dialog>
 
-  <div id="toast" class="toast"></div>
+  <div id="toast" class="toast-app"></div>
 
-  <script type="module" src="app.js?v=5"></script>
+  <script type="module" src="app.js?v=8"></script>
   <script>
     // Si la app no arranca (falta un fichero, caché antigua...), avisar en vez de quedarse en blanco
     setTimeout(function () {
       if (window.__appOk) return;
-      document.body.innerHTML = '<div class="login"><div class="login-card"><div class="logo">⚠️</div><h1>No se pudo cargar la app</h1>' +
-        '<p class="muted">Comprueba que en GitHub están todos los ficheros: index.html, styles.css, app.js, datos.js, informe.js, consultas.js y config.js. ' +
+      document.body.innerHTML = '<div class="login"><div class="login-card card border-0"><div class="card-body p-4"><div class="logo">⚠️</div><h1 class="h4 text-center">No se pudo cargar la app</h1>' +
+        '<p class="text-secondary">Comprueba que en GitHub están todos los ficheros: index.html, styles.css, app.js, datos.js, informe.js, consultas.js, medicamentos.js y config.js. ' +
         'Después recarga la página (o ábrela en una pestaña de incógnito).</p>' +
-        '<button class="btn primary full" onclick="location.reload()">Recargar</button></div></div>';
+        '<button class="btn btn-primary w-100" onclick="location.reload()">Recargar</button></div></div></div>';
     }, 8000);
   </script>
 </body>

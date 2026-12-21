@@ -218,3 +218,28 @@ export function tamano(bytes) {
   if (!bytes) return '';
   return bytes > 1048576 ? `${fmt(bytes / 1048576)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
 }
+
+/* =====================================================================
+   MEDICACIÓN
+   ===================================================================== */
+export const ESTADOS_MED = {
+  pendiente:  { txt: 'Pendiente de empezar', corto: 'Pendiente' },
+  activo:     { txt: 'En tratamiento',       corto: 'Activo' },
+  finalizado: { txt: 'Finalizado',           corto: 'Finalizado' },
+  suspendido: { txt: 'Suspendido',           corto: 'Suspendido' },
+};
+export const VIAS = { oral: 'Oral', ocular: 'Ocular', otica: 'Ótica', topica: 'Tópica', inyectable: 'Inyectable', otra: 'Otra' };
+
+// ¿Estaba en tratamiento ese día?
+export function medActivoEn(m, f) {
+  if (m.estado === 'pendiente') return false;
+  if (!m.inicio) return m.estado === 'activo';
+  if (f < m.inicio) return false;
+  if (m.fin) return f <= m.fin;
+  return m.estado === 'activo';
+}
+
+// Número escrito con coma o punto -> texto con coma para mostrar en un campo
+export const aCampo = (v) => (v === null || v === undefined || v === '' ? '' : String(v).replace('.', ','));
+// Fotos de un evento (compatibilidad con la v2, que guardaba una sola)
+export const fotosDe = (e) => (e?.fotos?.length ? e.fotos : e?.foto_path ? [e.foto_path] : []);

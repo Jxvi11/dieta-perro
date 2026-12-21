@@ -1,15 +1,16 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=5';
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=8';
 import {
   INGREDIENTES, FASES, CONSISTENCIA, COLORES, CONTENIDO_VOMITO, APETITO, TOMAS,
   num, r1, hhmm, hoyISO, horaAhora, sumarDias, diffDias, lunesDe, finDeMes, fechaBonita,
   rango, rangoTxt, unidadDe, objetivoMin, nutricion, totales, detalleEvento,
-  COLOR_FASE, faseDeFecha, planAutomatico, textoFase, fechaCorta,
-} from './datos.js?v=5';
-import { generarInforme } from './informe.js?v=5';
-import { initConsultas, cargarConsultas, avisoCitas, consultaAbierta } from './consultas.js?v=5';
+  COLOR_FASE, faseDeFecha, planAutomatico, textoFase, fechaCorta, fmt, aCampo, fotosDe,
+} from './datos.js?v=8';
+import { generarInforme } from './informe.js?v=8';
+import { initConsultas, cargarConsultas, avisoCitas, consultaAbierta } from './consultas.js?v=8';
+import { initMedicacion, cargarMedicacion, avisoMedicacion, medAbierta } from './medicamentos.js?v=8';
 
-export const VERSION = '5 · 18 dic 2026';
+export const VERSION = '8 · 20 dic 2026';
 window.__appOk = true;
 
 const sb = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
@@ -21,7 +22,11 @@ window.addEventListener('unhandledrejection', (e) => toast('⚠️ ' + (e.reason
 /* =====================================================================
    ESTADO
    ===================================================================== */
+let proporcionalGuardado = true;
+try { proporcionalGuardado = localStorage.getItem('mika-proporcional') !== 'no'; } catch { /* sin almacenamiento */ }
+
 const state = {
+  proporcional: proporcionalGuardado,
   user: null,
   fecha: hoyISO(),
   plan: [],
@@ -38,6 +43,10 @@ const state = {
   informe: { tipo: 'semana', resultado: null },
 };
 let segEditando = false;
+// La hora de la toma y de las cacas/vómitos sigue al reloj hasta que se cambia a mano
+let horaTomaManual = false;
+let horaEvManual = false;
+const horaAuto = (manual) => !manual && state.fecha === hoyISO();
 
 /* =====================================================================
    UTILIDADES DE INTERFAZ
@@ -178,6 +187,10 @@ async function entrarApp() {
       irADia: (f) => { irAFecha(f); cambiarVista('hoy'); },
       alGuardar: () => avisoCitas(state.fecha),
     });
+    initMedicacion({
+      sb, toast, errorMsg, nombreUsuario,
+      alGuardar: () => avisoMedicacion(state.fecha),
+    });
     suscribirTiempoReal();
   }
   await cargarPlan();
@@ -211,6 +224,7 @@ async function cargarDia() {
   if (!state.editId) state.toma = siguienteToma();
   pintarHoy();
   avisoCitas(f);
+  avisoMedicacion(f);
 }
 
 function siguienteToma() {
@@ -231,6 +245,11 @@ function suscribirTiempoReal() {
     })
     .on('postgres_changes', { event: '*', schema: 'public', table: 'adjuntos' }, () => {
       if (state.vista === 'consultas' && !consultaAbierta()) cargarConsultas();
+      if (state.vista === 'medicacion' && !medAbierta()) cargarMedicacion();
+    })
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'medicamentos' }, () => {
+      avisoMedicacion(state.fecha);
+      if (state.vista === 'medicacion' && !medAbierta()) cargarMedicacion();
     })
     .subscribe((status) => $('#sync').classList.toggle('off', status !== 'SUBSCRIBED'));
 }
@@ -306,8 +325,8 @@ function pintarHoy() {
   const nObj = nutricion(objetivoMin(F));
   $('#resumen-nutri').innerHTML = `
     <div class="nutri-box"><b>${Math.round(n.kcal)}</b><small>kcal · obj ≈ ${Math.round(nObj.kcal)}</small></div>
-    <div class="nutri-box"><b>${n.grasa} g</b><small>grasa · ${n.pctGrasa}% kcal</small></div>
-    <div class="nutri-box"><b>${n.prot} g</b><small>proteína</small></div>`;
+    <div class="nutri-box"><b>${fmt(n.grasa)} g</b><small>grasa · ${n.pctGrasa}% kcal</small></div>
+    <div class="nutri-box"><b>${fmt(n.prot)} g</b><small>proteína</small></div>`;
 
   const claves = [...Object.keys(F.objetivo), ...Object.keys(F.opcionales || {}),
     ...Object.keys(tot).filter((k) => !(k in F.objetivo) && !(k in (F.opcionales || {})))];
@@ -318,16 +337,16 @@ function pintarHoy() {
     const objetivo = F.objetivo[k] ?? F.opcionales?.[k];
     const v = r1(tot[k] || 0);
     if (objetivo === undefined) {
-      return `<div class="prog"><div class="prog-top"><span>${ing.emoji} ${ing.nombre}</span><span>${v} ${u} · fuera de pauta</span></div>
+      return `<div class="prog"><div class="prog-top"><span>${ing.emoji} ${ing.nombre}</span><span>${fmt(v)} ${u} · fuera de pauta</span></div>
               <div class="bar"><div class="high" style="width:100%"></div></div></div>`;
     }
     const [min, max] = rango(objetivo);
     const opcional = !(k in F.objetivo);
     const pct = max ? Math.min(100, (v / max) * 100) : (v ? 100 : 0);
     const cls = v > max * 1.1 ? 'high' : v >= min * 0.9 ? 'ok' : '';
-    const falta = v < min ? `<span class="falta"> · faltan ${r1(min - v)}</span>` : '';
+    const falta = v < min ? `<span class="falta"> · faltan ${fmt(min - v)}</span>` : '';
     return `<div class="prog"><div class="prog-top"><span>${ing.emoji} ${ing.nombre}${opcional ? ' <small class="muted">(opcional)</small>' : ''}</span>
-            <span>${v} / ${rangoTxt(objetivo, u)}${falta}</span></div>
+            <span>${fmt(v)} / ${rangoTxt(objetivo, u)}${falta}</span></div>
             <div class="bar"><div class="${cls}" style="width:${pct}%"></div></div></div>`;
   }).join('');
 
@@ -348,20 +367,24 @@ function pintarFormToma() {
   const hechas = new Set(state.comidas.filter((c) => c.id !== state.editId).map((c) => c.toma));
   $('#toma-chips').innerHTML = TOMAS.map((t) =>
     `<button type="button" data-toma="${t}" class="${t === state.toma ? 'active' : ''} ${hechas.has(t) ? 'hecha' : ''}">Toma ${t}${hechas.has(t) ? ' ✓' : ''}</button>`).join('');
-  if (!$('#toma-hora').value) $('#toma-hora').value = horaAhora();
+  if (!$('#toma-hora').value || (!state.editId && horaAuto(horaTomaManual))) $('#toma-hora').value = horaAhora();
+  pintarModoHora();
+  $('#toma-proporcional').checked = state.proporcional;
 
-  const previos = leerFormToma();
+  // Conservar lo escrito tal cual (con su coma) al repintar
+  const previos = {};
+  document.querySelectorAll('#ingredientes-form input[data-ing]').forEach((i) => { if (i.value !== '') previos[i.dataset.ing] = i.value; });
   const F = FASES[faseFormulario()];
   const keys = [...new Set([...Object.keys(F.objetivo), ...Object.keys(F.opcionales || {}), ...state.extras])];
   $('#ingredientes-form').innerHTML = keys.map((k) => {
     const ing = INGREDIENTES[k];
     const objetivo = F.objetivo[k] ?? F.opcionales?.[k];
     const sub = objetivo !== undefined ? `día: ${rangoTxt(objetivo, unidadDe(k))}` : 'extra';
-    const quitar = state.extras.has(k) ? `<button type="button" class="quitar" data-quitar="${k}">✕</button>` : `<small>${sub}</small>`;
+    const quitar = state.extras.has(k) ? `<button type="button" class="quitar" data-quitar="${k}" aria-label="Quitar"><i class="bi bi-x-lg"></i></button>` : `<small>${sub}</small>`;
     return `<div class="ing-input">
       <div class="ing-name"><span>${ing.emoji} ${ing.nombre}</span>${quitar}</div>
-      <div class="input-unit"><input type="number" min="0" step="1" inputmode="decimal"
-        data-ing="${k}" value="${previos[k] ?? ''}" placeholder="0"><span class="unit">${unidadDe(k)}</span></div></div>`;
+      <div class="input-unit"><input type="text" class="form-control" inputmode="decimal" autocomplete="off" enterkeyhint="next"
+        data-ing="${k}" value="${esc(previos[k] ?? '')}" placeholder="0"><span class="unit">${unidadDe(k)}</span></div></div>`;
   }).join('');
 
   const fuera = Object.keys(INGREDIENTES).filter((k) => !keys.includes(k));
@@ -377,12 +400,14 @@ function pintarFormToma() {
 function leerFormToma() {
   const r = {};
   document.querySelectorAll('#ingredientes-form input[data-ing]').forEach((i) => {
-    if (i.value !== '') r[i.dataset.ing] = num(i.value);
+    if (i.value.trim() !== '') r[i.dataset.ing] = Math.round(num(i.value) * 100) / 100;
   });
   return r;
 }
 
 function limpiarFormToma() {
+  horaTomaManual = false;
+  pintarModoHora();
   state.editId = null;
   state.extras.clear();
   document.querySelectorAll('#ingredientes-form input').forEach((i) => (i.value = ''));
@@ -390,9 +415,67 @@ function limpiarFormToma() {
   $('#toma-hora').value = horaAhora();
 }
 
+// Ingredientes que se recalculan en proporción: los de la pauta medidos en gramos
+function claveProporcion(F) {
+  return Object.keys(F.objetivo).filter((k) => unidadDe(k) === 'g' && rango(F.objetivo[k])[0] > 0);
+}
+
+// Al escribir un ingrediente, recalcular los demás según la proporción de la pauta
+function recalcularProporcional(k) {
+  const F = FASES[faseFormulario()];
+  const claves = claveProporcion(F);
+  if (!claves.includes(k)) return;
+  const input = document.querySelector(`#ingredientes-form input[data-ing="${k}"]`);
+  if (!input || input.value.trim() === '') return;
+  const x = num(input.value);
+  const base = rango(F.objetivo[k])[0];
+  claves.filter((j) => j !== k).forEach((j) => {
+    const el = document.querySelector(`#ingredientes-form input[data-ing="${j}"]`);
+    if (!el) return;
+    const v = Math.round((rango(F.objetivo[j])[0] / base) * x * 10) / 10;
+    el.value = aCampo(v || '');
+  });
+}
+
+// Comprueba si la toma respeta la proporción de la pauta (tomando el pollo como referencia)
+function equilibrio(ings) {
+  const F = FASES[faseFormulario()];
+  const claves = claveProporcion(F).filter((k) => ings[k] > 0);
+  const ref = claves.includes('pollo') ? 'pollo' : claves[0];
+  if (!ref || claves.length < 2) return null;
+  const rRef = ings[ref] / rango(F.objetivo[ref])[0];
+  const desv = claves.filter((k) => k !== ref).map((k) => {
+    const rel = ((ings[k] || 0) / rango(F.objetivo[k])[0]) / rRef;
+    return { k, rel };
+  }).filter((d) => d.rel > 1.2 || d.rel < 0.8);
+  return { ref, desv };
+}
+
 function actualizarPreview() {
-  const n = nutricion(leerFormToma());
-  $('#toma-preview').textContent = n.kcal ? `Esta toma: ≈ ${Math.round(n.kcal)} kcal · ${n.grasa} g grasa` : '';
+  const ings = leerFormToma();
+  const n = nutricion(ings);
+  const eq = equilibrio(ings);
+  let txt = n.kcal ? `Esta toma: ≈ ${Math.round(n.kcal)} kcal · ${fmt(n.grasa)} g grasa` : '';
+  let cls = '';
+  if (eq) {
+    if (!eq.desv.length) {
+      txt += ' · ⚖️ proporción equilibrada';
+      cls = 'ok';
+    } else {
+      const partes = eq.desv.map((d) => `${d.rel > 1 ? 'más' : 'menos'} ${INGREDIENTES[d.k].nombre.toLowerCase()} (${Math.round(d.rel * 100)} %)`);
+      txt += ` · ⚠️ desequilibrada respecto al ${eq.ref === 'pollo' ? 'pollo' : INGREDIENTES[eq.ref].nombre.toLowerCase()}: ${partes.join(', ')}`;
+      cls = 'aviso';
+    }
+  }
+  const p = $('#toma-preview');
+  p.textContent = txt;
+  p.className = `nutri-preview ${cls}`;
+}
+
+function pintarModoHora() {
+  const auto = !state.editId && horaAuto(horaTomaManual);
+  $('#toma-hora-modo').textContent = auto ? 'se actualiza sola' : '';
+  $('#toma-hora-ahora').classList.toggle('hidden', auto || state.fecha !== hoyISO());
 }
 
 function rellenarSugerido() {
@@ -405,8 +488,8 @@ function rellenarSugerido() {
     const objetivo = F.objetivo[k];
     if (objetivo === undefined) return;
     const falta = Math.max(0, rango(objetivo)[0] - (tot[k] || 0));
-    const v = unidadDe(k) === 'ud' ? Math.ceil(falta / restantes) : Math.round(falta / restantes);
-    i.value = v || '';
+    const v = unidadDe(k) === 'ud' ? Math.ceil(falta / restantes) : Math.round((falta / restantes) * 10) / 10;
+    i.value = aCampo(v || '');
   });
   actualizarPreview();
 }
@@ -418,12 +501,12 @@ function pintarListaTomas() {
   }
   $('#lista-tomas').innerHTML = state.comidas.map((c) => {
     const det = Object.entries(c.ingredientes).filter(([, v]) => num(v) > 0)
-      .map(([k, v]) => `${INGREDIENTES[k]?.emoji || ''} ${v} ${unidadDe(k)}`).join(' · ');
+      .map(([k, v]) => `${INGREDIENTES[k]?.emoji || ''} ${fmt(v)} ${unidadDe(k)}`).join(' · ');
     return `<div class="toma-item">
-      <div><h3>Toma ${c.toma} <small class="muted">· ${hhmm(c.hora)} · ${Math.round(c.kcal || 0)} kcal · ${c.grasa ?? 0} g grasa</small></h3>
+      <div><h3>Toma ${c.toma} <small class="muted">· ${hhmm(c.hora)} · ${Math.round(c.kcal || 0)} kcal · ${fmt(c.grasa)} g grasa</small></h3>
         <p>${det || 'Sin ingredientes'}</p>
         <p>${esc(c.autor)}${c.notas ? ' · ' + esc(c.notas) : ''}</p></div>
-      <div class="acciones"><button data-editar="${c.id}" aria-label="Editar">✏️</button><button data-borrar="${c.id}" aria-label="Borrar">🗑️</button></div>
+      <div class="acciones"><button data-editar="${c.id}" aria-label="Editar" class="acc-edit"><i class="bi bi-pencil"></i></button><button data-borrar="${c.id}" aria-label="Borrar" class="acc-del"><i class="bi bi-trash3"></i></button></div>
     </div>`;
   }).join('');
 }
@@ -449,21 +532,22 @@ function pintarEventos() {
     if (!esCaca && e.contenido) tags.push(`<span class="tag">${esc(CONTENIDO_VOMITO[e.contenido] || e.contenido)}</span>`);
     if (e.moco) tags.push('<span class="tag mal">Moco</span>');
     if (e.sangre) tags.push('<span class="tag mal">Sangre</span>');
-    const thumb = e.foto_path
-      ? `<button class="ev-thumb" data-foto="${esc(e.foto_path)}" data-pie="${esc(hhmm(e.hora) + ' · ' + (esCaca ? 'Caca' : 'Vómito'))}"><img alt="" data-path="${esc(e.foto_path)}"></button>`
+    const fotos = fotosDe(e);
+    const thumb = fotos.length
+      ? `<button class="ev-thumb" data-ev-fotos="${e.id}"><img alt="" data-path="${esc(fotos[0])}">${fotos.length > 1 ? `<span class="ev-mas">+${fotos.length - 1}</span>` : ''}</button>`
       : `<div class="ev-thumb">${esCaca ? '💩' : '🤢'}</div>`;
     return `<div class="ev-item">
       ${thumb}
       <div class="ev-body">
         <h3>${esCaca ? 'Caca' : 'Vómito'} · ${hhmm(e.hora)}</h3>
-        <div class="tags">${tags.join('')}</div>
+        <div class="tags">${tags.join('')}${fotos.length > 1 ? `<span class="tag">📷 ${fotos.length}</span>` : ''}</div>
         <p>${esc(e.autor)}${e.notas ? ' · ' + esc(e.notas) : ''}</p>
       </div>
-      <div class="acciones"><button data-ev-editar="${e.id}" aria-label="Editar">✏️</button><button data-ev-borrar="${e.id}" aria-label="Borrar">🗑️</button></div>
+      <div class="acciones"><button data-ev-editar="${e.id}" aria-label="Editar" class="acc-edit"><i class="bi bi-pencil"></i></button><button data-ev-borrar="${e.id}" aria-label="Borrar" class="acc-del"><i class="bi bi-trash3"></i></button></div>
     </div>`;
   }).join('');
 
-  const paths = state.eventos.map((e) => e.foto_path).filter(Boolean);
+  const paths = state.eventos.map((e) => fotosDe(e)[0]).filter(Boolean);
   if (paths.length) {
     urlsFirmadas(paths).then((urls) => {
       document.querySelectorAll('#lista-eventos img[data-path]').forEach((img) => {
@@ -473,6 +557,31 @@ function pintarEventos() {
   }
 }
 
+/* ---------- Visor de fotos (galería) ---------- */
+const visor = { urls: [], pies: [], i: 0 };
+async function abrirVisor(paths, pie) {
+  const urls = await urlsFirmadas(paths);
+  visor.urls = paths.map((p) => urls[p]).filter(Boolean);
+  if (!visor.urls.length) return toast('No se pudo cargar la foto');
+  visor.pie = pie;
+  visor.i = 0;
+  pintarVisor();
+  $('#foto-dialog').showModal();
+}
+function pintarVisor() {
+  const n = visor.urls.length;
+  $('#foto-grande').src = visor.urls[visor.i];
+  $('#foto-pie').textContent = `${visor.pie || ''}${n > 1 ? ` · ${visor.i + 1} de ${n}` : ''}`;
+  $('#foto-prev').classList.toggle('hidden', n < 2);
+  $('#foto-next').classList.toggle('hidden', n < 2);
+}
+function moverVisor(d) {
+  const n = visor.urls.length;
+  visor.i = (visor.i + d + n) % n;
+  pintarVisor();
+}
+
+/* ---------- Formulario de caca / vómito ---------- */
 function abrirEvento(tipo, ev = null) {
   state.ev = {
     id: ev?.id ?? null,
@@ -481,28 +590,20 @@ function abrirEvento(tipo, ev = null) {
     consistencia: ev?.consistencia ?? null,
     color: ev?.color ?? null,
     contenido: ev?.contenido ?? null,
-    fotoFile: null,
-    fotoQuitar: false,
+    fotosGuardadas: [...fotosDe(ev)], // rutas que se conservan (copia)
+    fotosNuevas: [],             // [{ file, url }]
   };
   $('#ev-hora').value = ev ? hhmm(ev.hora) : (state.fecha === hoyISO() ? horaAhora() : '12:00');
+  horaEvManual = !!ev;
   $('#ev-moco').checked = !!ev?.moco;
   $('#ev-sangre').checked = !!ev?.sangre;
   $('#ev-notas').value = ev?.notas ?? '';
   $('#ev-foto').value = '';
   $('#ev-borrar').classList.toggle('hidden', !ev);
-  const prev = $('#ev-foto-preview');
-  prev.classList.add('hidden');
-  prev.removeAttribute('src');
-  if (ev?.foto_path) {
-    urlsFirmadas([ev.foto_path]).then((u) => {
-      if (state.ev?.id === ev.id && !state.ev.fotoFile && !state.ev.fotoQuitar && u[ev.foto_path]) {
-        prev.src = u[ev.foto_path];
-        prev.classList.remove('hidden');
-      }
-    });
-  }
   pintarFormEvento();
+  pintarFotosEvento();
   $('#ev-dialog').showModal();
+  $('#ev-dialog').scrollTop = 0;
 }
 
 function pintarFormEvento() {
@@ -520,8 +621,20 @@ function pintarFormEvento() {
     `<button type="button" data-color="${v}" class="${f.color === v ? 'active' : ''}">${t}</button>`).join('');
   $('#ev-contenido').innerHTML = Object.entries(CONTENIDO_VOMITO).map(([v, t]) =>
     `<button type="button" data-cont="${v}" class="${f.contenido === v ? 'active' : ''}">${t}</button>`).join('');
-  const hayFoto = f.fotoFile || (f.original?.foto_path && !f.fotoQuitar);
-  $('#ev-foto-quitar').classList.toggle('hidden', !hayFoto);
+}
+
+async function pintarFotosEvento() {
+  const f = state.ev;
+  if (!f) return;
+  const urls = f.fotosGuardadas.length ? await urlsFirmadas(f.fotosGuardadas) : {};
+  if (state.ev !== f) return;
+  const total = f.fotosGuardadas.length + f.fotosNuevas.length;
+  $('#ev-fotos').innerHTML = [
+    ...f.fotosGuardadas.map((p, i) => `<div class="foto-mini"><img src="${urls[p] || ''}" alt=""><button type="button" data-quitar-guardada="${i}" aria-label="Quitar foto"><i class="bi bi-x-lg"></i></button></div>`),
+    ...f.fotosNuevas.map((n, i) => `<div class="foto-mini nueva"><img src="${n.url}" alt=""><button type="button" data-quitar-nueva="${i}" aria-label="Quitar foto"><i class="bi bi-x-lg"></i></button></div>`),
+  ].join('');
+  $('#ev-fotos').classList.toggle('hidden', !total);
+  $('#ev-fotos-txt').textContent = total ? `${total} foto${total > 1 ? 's' : ''}${f.fotosNuevas.length ? ` (${f.fotosNuevas.length} por subir)` : ''}` : '';
 }
 
 async function guardarEvento(e) {
@@ -530,27 +643,25 @@ async function guardarEvento(e) {
   if (!f) return;
   const esCaca = f.tipo === 'heces';
   if (esCaca && !f.consistencia) return toast('Elige la consistencia');
-  const hora = $('#ev-hora').value;
+  const hora = !f.id && horaAuto(horaEvManual) ? horaAhora() : $('#ev-hora').value;
   if (!hora) return toast('Indica la hora');
 
   const btn = $('#ev-guardar');
   btn.disabled = true;
-  btn.textContent = f.fotoFile ? 'Subiendo foto…' : 'Guardando…';
+  btn.textContent = 'Guardando…';
   const fecha = f.original?.fecha || state.fecha;
-  const fotoVieja = f.original?.foto_path || null;
-  let fotoNueva = null;
+  const subidas = [];
   try {
-    let foto_path = fotoVieja;
-    if (f.fotoFile) {
-      const blob = await comprimirImagen(f.fotoFile);
-      fotoNueva = `${fecha}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.jpg`;
-      const { error } = await sb.storage.from('fotos').upload(fotoNueva, blob, { contentType: 'image/jpeg' });
-      if (error) { fotoNueva = null; throw error; }
-      foto_path = fotoNueva;
-    } else if (f.fotoQuitar) {
-      foto_path = null;
+    for (let i = 0; i < f.fotosNuevas.length; i++) {
+      btn.textContent = `Subiendo foto ${i + 1} de ${f.fotosNuevas.length}…`;
+      const blob = await comprimirImagen(f.fotosNuevas[i].file);
+      const path = `${fecha}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.jpg`;
+      const { error } = await sb.storage.from('fotos').upload(path, blob, { contentType: 'image/jpeg' });
+      if (error) throw error;
+      subidas.push(path);
     }
-
+    btn.textContent = 'Guardando…';
+    const fotos = [...f.fotosGuardadas, ...subidas];
     const fila = {
       fecha, hora, tipo: f.tipo,
       consistencia: esCaca ? f.consistencia : null,
@@ -559,7 +670,8 @@ async function guardarEvento(e) {
       moco: esCaca && $('#ev-moco').checked,
       sangre: $('#ev-sangre').checked,
       notas: $('#ev-notas').value.trim() || null,
-      foto_path,
+      fotos,
+      foto_path: null,
       updated_at: new Date().toISOString(),
     };
     const res = f.id
@@ -567,13 +679,15 @@ async function guardarEvento(e) {
       : await sb.from('eventos').insert({ ...fila, autor: nombreUsuario() });
     if (res.error) throw res.error;
 
-    if (fotoVieja && fotoVieja !== foto_path) await borrarFoto(fotoVieja);
+    // Borrar del almacén las fotos que se han quitado
+    for (const p of fotosDe(f.original).filter((p) => !fotos.includes(p))) await borrarFoto(p);
+    f.fotosNuevas.forEach((n) => URL.revokeObjectURL(n.url));
     $('#ev-dialog').close();
     toast(f.id ? 'Registro actualizado ✓' : `${esCaca ? 'Caca' : 'Vómito'} guardado ✓`);
     state.ev = null;
     cargarDia();
   } catch (err) {
-    if (fotoNueva) await borrarFoto(fotoNueva);
+    for (const p of subidas) await borrarFoto(p);
     errorMsg(err);
   } finally {
     btn.disabled = false;
@@ -582,10 +696,11 @@ async function guardarEvento(e) {
 }
 
 async function borrarEvento(ev) {
-  if (!ev || !confirm(`¿Borrar ${ev.tipo === 'heces' ? 'la caca' : 'el vómito'} de las ${hhmm(ev.hora)}${ev.foto_path ? ' y su foto' : ''}?`)) return false;
+  const n = fotosDe(ev).length;
+  if (!ev || !confirm(`¿Borrar ${ev.tipo === 'heces' ? 'la caca' : 'el vómito'} de las ${hhmm(ev.hora)}${n ? ` y ${n === 1 ? 'su foto' : `sus ${n} fotos`}` : ''}?`)) return false;
   const { error } = await sb.from('eventos').delete().eq('id', ev.id);
   if (error) { errorMsg(error); return false; }
-  await borrarFoto(ev.foto_path);
+  for (const p of fotosDe(ev)) await borrarFoto(p);
   toast('Registro borrado');
   cargarDia();
   return true;
@@ -598,7 +713,7 @@ function pintarSeguimiento() {
     `<button type="button" data-apetito="${v}" class="${state.apetito == v ? 'active' : ''}">${t}</button>`).join('');
   if (!segEditando) {
     $('#seg-protector').checked = !!s.protector;
-    $('#seg-peso').value = s.peso ?? '';
+    $('#seg-peso').value = aCampo(s.peso);
     $('#seg-notas').value = s.notas ?? '';
   }
   const conProtector = FASES[faseEfectiva()].protector || s.protector;
@@ -688,11 +803,11 @@ async function exportarCSV() {
   for (const r of [c, ev, s]) if (r.error) return errorMsg(r.error);
   const ks = Object.keys(INGREDIENTES);
   const cab = ['fecha', 'hora', 'registro', 'fase', 'toma', ...ks.map((k) => `${k}_${unidadDe(k)}`), 'kcal', 'grasa_g',
-    'detalle', 'apetito', 'peso_kg', 'protector', 'foto', 'autor', 'notas'];
+    'detalle', 'apetito', 'peso_kg', 'protector', 'fotos', 'autor', 'notas'];
   const vacioIng = ks.map(() => '');
   const filas = [
     ...c.data.map((r) => [r.fecha, hhmm(r.hora), 'toma', r.fase, r.toma, ...ks.map((k) => r.ingredientes?.[k] ?? ''), r.kcal, r.grasa, '', '', '', '', '', r.autor, r.notas]),
-    ...ev.data.map((r) => [r.fecha, hhmm(r.hora), r.tipo === 'heces' ? 'caca' : 'vómito', '', '', ...vacioIng, '', '', detalleEvento(r), '', '', '', r.foto_path ? 'sí' : '', r.autor, r.notas]),
+    ...ev.data.map((r) => [r.fecha, hhmm(r.hora), r.tipo === 'heces' ? 'caca' : 'vómito', '', '', ...vacioIng, '', '', detalleEvento(r), '', '', '', fotosDe(r).length || '', r.autor, r.notas]),
     ...s.data.map((r) => [r.fecha, '', 'resumen día', '', '', ...vacioIng, '', '', '', r.apetito ? APETITO[r.apetito] : '', r.peso ?? '', r.protector ? 'sí' : '', '', r.autor, r.notas]),
   ].sort((a, b) => (a[0] + a[1]).localeCompare(b[0] + b[1]));
   const q = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
@@ -789,11 +904,12 @@ function pintarPlan() {
     const n = nutricion(objetivoMin(F));
     const p = state.plan.find((x) => x.fase === +k);
     const fechas = p ? `${fechaCorta(p.inicio)} – ${fechaCorta(p.fin)}` : F.durTxt;
-    return `<article class="card fase-card ${hoyInfo.enPlan && +k === hoyInfo.fase ? 'actual' : ''}">
+    return `<div class="col"><article class="card fase-card h-100 ${hoyInfo.enPlan && +k === hoyInfo.fase ? 'actual' : ''}" style="--fase-color:${COLOR_FASE[k]}">
+      <div class="card-body">
       <div class="card-head"><h2><span class="dot-fase" style="background:${COLOR_FASE[k]}"></span>${F.titulo}</h2><span class="chip">${fechas}</span></div>
       <table>${filas}</table>
-      <p class="hint">≈ ${Math.round(n.kcal)} kcal · ${n.grasa} g grasa al día · repartir en 3 tomas · duración pautada: ${F.durTxt}</p>
-      <ul>${F.notas.map((x) => `<li>${x}</li>`).join('')}</ul></article>`;
+      <p class="hint">≈ ${Math.round(n.kcal)} kcal · ${fmt(n.grasa)} g grasa al día · 3 tomas · pauta: ${F.durTxt}</p>
+      <ul>${F.notas.map((x) => `<li>${x}</li>`).join('')}</ul></div></article></div>`;
   }).join('');
   if (state.vista === 'plan') pintarCalendario();
 }
@@ -805,8 +921,8 @@ function pintarFilasPlan(plan) {
     return `<div class="plan-fila" data-fase="${k}">
       <div class="plan-nombre"><span><span class="dot-fase" style="background:${COLOR_FASE[k]}"></span>${F.titulo}</span>
         <small>${dias ? `${dias} día${dias > 1 ? 's' : ''} · ` : ''}pauta: ${F.durTxt}</small></div>
-      <label>Inicio <input type="date" data-plan="inicio" value="${p.inicio || ''}"></label>
-      <label>Fin <input type="date" data-plan="fin" value="${p.fin || ''}"></label>
+      <label class="form-label mb-0">Inicio <input type="date" class="form-control" data-plan="inicio" value="${p.inicio || ''}"></label>
+      <label class="form-label mb-0">Fin <input type="date" class="form-control" data-plan="fin" value="${p.fin || ''}"></label>
     </div>`;
   }).join('');
   const ult = [...plan].sort((a, b) => a.fin.localeCompare(b.fin)).pop();
@@ -888,11 +1004,12 @@ async function pintarCalendario() {
 function cambiarVista(v) {
   state.vista = v;
   document.querySelectorAll('.view').forEach((el) => el.classList.toggle('hidden', el.id !== `view-${v}`));
-  document.querySelectorAll('.bottom-nav button').forEach((b) => b.classList.toggle('active', b.dataset.view === v));
+  document.querySelectorAll('.app-nav [data-view]').forEach((b) => b.classList.toggle('active', b.dataset.view === v));
   window.scrollTo({ top: 0 });
   if (v === 'historial') { pintarInforme(); cargarHistorial(); }
   if (v === 'plan') pintarCalendario();
   if (v === 'consultas') cargarConsultas();
+  if (v === 'medicacion') cargarMedicacion();
 }
 
 function irAFecha(f) {
@@ -904,7 +1021,7 @@ function irAFecha(f) {
 
 function prepararUI() {
   // Navegación
-  document.querySelectorAll('.bottom-nav button').forEach((b) => b.addEventListener('click', () => cambiarVista(b.dataset.view)));
+  document.querySelectorAll('.app-nav [data-view]').forEach((b) => b.addEventListener('click', () => cambiarVista(b.dataset.view)));
   $('#dia-prev').addEventListener('click', () => irAFecha(sumarDias(state.fecha, -1)));
   $('#dia-next').addEventListener('click', () => irAFecha(sumarDias(state.fecha, 1)));
   $('#fecha-input').addEventListener('change', (e) => e.target.value && irAFecha(e.target.value));
@@ -916,7 +1033,21 @@ function prepararUI() {
     state.toma = +b.dataset.toma;
     pintarFormToma();
   });
-  $('#ingredientes-form').addEventListener('input', actualizarPreview);
+  $('#ingredientes-form').addEventListener('input', (e) => {
+    const i = e.target.closest('input[data-ing]');
+    if (i) {
+      // Solo números con una coma (o punto) decimal
+      const limpio = i.value.replace(/[^\d.,]/g, '').replace('.', ',').replace(/,(?=.*,)/g, '');
+      if (limpio !== i.value) i.value = limpio;
+      if (state.proporcional) recalcularProporcional(i.dataset.ing);
+    }
+    actualizarPreview();
+  });
+  $('#toma-proporcional').addEventListener('change', (e) => {
+    state.proporcional = e.target.checked;
+    try { localStorage.setItem('mika-proporcional', state.proporcional ? 'si' : 'no'); } catch { /* sin almacenamiento */ }
+    toast(state.proporcional ? '⚖️ El resto se recalcula en proporción' : 'Cada ingrediente se escribe a mano');
+  });
   $('#ingredientes-form').addEventListener('click', (e) => {
     const b = e.target.closest('[data-quitar]');
     if (!b) return;
@@ -924,6 +1055,18 @@ function prepararUI() {
     pintarFormToma();
   });
   $('#btn-sugerido').addEventListener('click', rellenarSugerido);
+  $('#toma-hora').addEventListener('input', () => { horaTomaManual = true; pintarModoHora(); });
+  $('#toma-hora-ahora').addEventListener('click', () => {
+    horaTomaManual = false;
+    $('#toma-hora').value = horaAhora();
+    pintarModoHora();
+  });
+  $('#ev-hora').addEventListener('input', () => { horaEvManual = true; });
+  // Cada 15 s, mover las horas que siguen al reloj
+  setInterval(() => {
+    if (!state.editId && horaAuto(horaTomaManual)) $('#toma-hora').value = horaAhora();
+    if ($('#ev-dialog').open && !state.ev?.id && horaAuto(horaEvManual)) $('#ev-hora').value = horaAhora();
+  }, 15000);
   $('#btn-extra').addEventListener('click', () => $('#extra-select').classList.toggle('hidden'));
   $('#extra-ing').addEventListener('change', (e) => {
     if (!e.target.value) return;
@@ -946,7 +1089,8 @@ function prepararUI() {
     if (repetida && !confirm(`Ya hay una toma ${state.toma} este día. ¿Guardar otra igualmente?`)) return;
 
     const fila = {
-      fecha: state.fecha, toma: state.toma, hora: $('#toma-hora').value || horaAhora(),
+      fecha: state.fecha, toma: state.toma,
+      hora: !state.editId && horaAuto(horaTomaManual) ? horaAhora() : ($('#toma-hora').value || horaAhora()),
       ingredientes: ings, kcal: n.kcal, grasa: n.grasa, notas: $('#toma-notas').value.trim() || null,
     };
     const btn = $('#btn-guardar-toma');
@@ -974,9 +1118,11 @@ function prepararUI() {
       const F = FASES[c.fase];
       state.extras = new Set(Object.keys(c.ingredientes).filter((k) => !(k in F.objetivo) && !(k in (F.opcionales || {}))));
       pintarFormToma();
-      document.querySelectorAll('#ingredientes-form input[data-ing]').forEach((i) => (i.value = c.ingredientes[i.dataset.ing] ?? ''));
+      document.querySelectorAll('#ingredientes-form input[data-ing]').forEach((i) => (i.value = aCampo(c.ingredientes[i.dataset.ing] ?? '')));
       $('#toma-notas').value = c.notas || '';
       $('#toma-hora').value = hhmm(c.hora) || horaAhora();
+      horaTomaManual = true;
+      pintarModoHora();
       actualizarPreview();
       $('#toma-form').scrollIntoView({ behavior: 'smooth', block: 'center' });
     }
@@ -997,19 +1143,33 @@ function prepararUI() {
   $('#lista-eventos').addEventListener('click', (e) => {
     const ed = e.target.closest('[data-ev-editar]');
     const bo = e.target.closest('[data-ev-borrar]');
-    const ft = e.target.closest('[data-foto]');
+    const ft = e.target.closest('[data-ev-fotos]');
     if (ed) abrirEvento(null, state.eventos.find((x) => x.id === +ed.dataset.evEditar));
     if (bo) borrarEvento(state.eventos.find((x) => x.id === +bo.dataset.evBorrar));
     if (ft) {
-      urlsFirmadas([ft.dataset.foto]).then((u) => {
-        if (!u[ft.dataset.foto]) return toast('No se pudo cargar la foto');
-        $('#foto-grande').src = u[ft.dataset.foto];
-        $('#foto-pie').textContent = ft.dataset.pie || '';
-        $('#foto-dialog').showModal();
-      });
+      const ev = state.eventos.find((x) => x.id === +ft.dataset.evFotos);
+      if (ev) abrirVisor(fotosDe(ev), `${hhmm(ev.hora)} · ${ev.tipo === 'heces' ? 'Caca' : 'Vómito'}`);
     }
   });
-  $('#foto-dialog').addEventListener('click', () => $('#foto-dialog').close());
+  $('#foto-dialog').addEventListener('click', (e) => {
+    if (e.target.closest('#foto-prev')) return moverVisor(-1);
+    if (e.target.closest('#foto-next')) return moverVisor(1);
+    $('#foto-dialog').close();
+  });
+  document.addEventListener('keydown', (e) => {
+    if (!$('#foto-dialog').open) return;
+    if (e.key === 'ArrowLeft') moverVisor(-1);
+    if (e.key === 'ArrowRight') moverVisor(1);
+  });
+  // Deslizar con el dedo para pasar fotos
+  let x0 = null;
+  $('#foto-dialog').addEventListener('touchstart', (e) => { x0 = e.touches[0].clientX; }, { passive: true });
+  $('#foto-dialog').addEventListener('touchend', (e) => {
+    if (x0 === null) return;
+    const dx = e.changedTouches[0].clientX - x0;
+    x0 = null;
+    if (Math.abs(dx) > 40 && visor.urls.length > 1) { e.preventDefault(); moverVisor(dx < 0 ? 1 : -1); }
+  });
 
   $('#ev-form').addEventListener('submit', guardarEvento);
   $('#ev-cerrar').addEventListener('click', () => { $('#ev-dialog').close(); state.ev = null; });
@@ -1034,23 +1194,22 @@ function prepararUI() {
     if (t || cs || co || ct) pintarFormEvento();
   });
   $('#ev-foto').addEventListener('change', (e) => {
-    const file = e.target.files?.[0];
-    if (!file || !state.ev) return;
-    state.ev.fotoFile = file;
-    state.ev.fotoQuitar = false;
-    const prev = $('#ev-foto-preview');
-    if (prev.src?.startsWith('blob:')) URL.revokeObjectURL(prev.src);
-    prev.src = URL.createObjectURL(file);
-    prev.classList.remove('hidden');
-    pintarFormEvento();
-  });
-  $('#ev-foto-quitar').addEventListener('click', () => {
     if (!state.ev) return;
-    state.ev.fotoFile = null;
-    state.ev.fotoQuitar = true;
-    $('#ev-foto').value = '';
-    $('#ev-foto-preview').classList.add('hidden');
-    pintarFormEvento();
+    for (const file of e.target.files || []) state.ev.fotosNuevas.push({ file, url: URL.createObjectURL(file) });
+    e.target.value = '';
+    pintarFotosEvento();
+  });
+  $('#ev-fotos').addEventListener('click', (e) => {
+    const f = state.ev;
+    if (!f) return;
+    const g = e.target.closest('[data-quitar-guardada]');
+    const n = e.target.closest('[data-quitar-nueva]');
+    if (g) f.fotosGuardadas.splice(+g.dataset.quitarGuardada, 1);
+    if (n) {
+      const [q] = f.fotosNuevas.splice(+n.dataset.quitarNueva, 1);
+      if (q) URL.revokeObjectURL(q.url);
+    }
+    if (g || n) pintarFotosEvento();
   });
   $('#ev-borrar').addEventListener('click', async () => {
     if (await borrarEvento(state.ev?.original)) { $('#ev-dialog').close(); state.ev = null; }
@@ -1186,7 +1345,7 @@ function prepararUI() {
 
   // Al volver a la app (móvil), refrescar
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible' && state.user && !$('#ev-dialog').open && !consultaAbierta()) {
+    if (document.visibilityState === 'visible' && state.user && !$('#ev-dialog').open && !consultaAbierta() && !medAbierta()) {
       pintarCabecera();
       cargarDia();
     }

@@ -2,8 +2,8 @@
 import {
   INGREDIENTES, FASES, CONSISTENCIA, APETITO, nutricion, totales, rango, rangoTxt, unidadDe,
   fmt, hhmm, sumarDias, hoyISO, fechaLarga, detalleEvento, objetivoMin, faseDeFecha,
-  TIPOS_CONSULTA, ESTADOS_CONSULTA, estadoValor, fechaCorta,
-} from './datos.js?v=5';
+  TIPOS_CONSULTA, ESTADOS_CONSULTA, estadoValor, fechaCorta, fotosDe, ESTADOS_MED, VIAS, medActivoEn,
+} from './datos.js?v=8';
 
 const PDF_LIB_URL = 'https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/+esm';
 
@@ -207,14 +207,15 @@ export async function generarInforme(sb, { desde, hasta, titulo, conFotos = true
   const { PDFDocument, StandardFonts } = lib;
 
   progreso('Cargando registros…');
-  const [c, e, s, pl, cs] = await Promise.all([
+  const [c, e, s, pl, cs, md] = await Promise.all([
     sb.from('comidas').select('*').gte('fecha', desde).lte('fecha', hasta).order('fecha').order('toma').order('hora'),
     sb.from('eventos').select('*').gte('fecha', desde).lte('fecha', hasta).order('fecha').order('hora'),
     sb.from('seguimiento').select('*').gte('fecha', desde).lte('fecha', hasta).order('fecha'),
     sb.from('plan_fases').select('*').order('inicio'),
     sb.from('consultas').select('*').gte('fecha', desde).lte('fecha', hasta).order('fecha').order('hora'),
+    sb.from('medicamentos').select('*').order('inicio'),
   ]);
-  for (const r of [c, e, s, pl, cs]) if (r.error) throw r.error;
+  for (const r of [c, e, s, pl, cs, md]) if (r.error) throw r.error;
   const comidas = c.data, eventos = e.data, segs = s.data, plan = pl.data, consultas = cs.data;
   let adjuntos = [];
   if (consultas.length) {
@@ -238,30 +239,34 @@ export async function generarInforme(sb, { desde, hasta, titulo, conFotos = true
     bold: await pdf.embedFont(StandardFonts.HelveticaBold),
   });
 
-  // Fotos
-  const imagenes = new Map();
-  const fallidas = new Set();
+  // Fotos (varias por caca/vómito)
+  const imagenes = new Map(); // id evento -> [imagen]
+  const fallidas = new Map(); // id evento -> nº de fotos que fallaron
+  let totalFotos = 0;
   if (conFotos) {
-    const conFoto = eventos.filter((x) => x.foto_path);
+    const cola = eventos.flatMap((ev) => fotosDe(ev).map((path, i) => ({ ev, path, i })));
+    const total = cola.length;
+    const porEvento = {};
     let hechas = 0;
-    const cola = [...conFoto];
     const trabajador = async () => {
       while (cola.length) {
-        const ev = cola.shift();
+        const { ev, path, i } = cola.shift();
         try {
-          const { data, error } = await sb.storage.from('fotos').download(ev.foto_path);
+          const { data, error } = await sb.storage.from('fotos').download(path);
           if (error) throw error;
           const bytes = new Uint8Array(await data.arrayBuffer());
           const esPng = bytes[0] === 0x89 && bytes[1] === 0x50;
-          imagenes.set(ev.id, esPng ? await pdf.embedPng(bytes) : await pdf.embedJpg(bytes));
+          (porEvento[ev.id] ||= [])[i] = esPng ? await pdf.embedPng(bytes) : await pdf.embedJpg(bytes);
+          totalFotos++;
         } catch (err) {
-          fallidas.add(ev.id);
-          console.warn('Foto no incluida', ev.foto_path, err);
+          fallidas.set(ev.id, (fallidas.get(ev.id) || 0) + 1);
+          console.warn('Foto no incluida', path, err);
         }
-        progreso(`Descargando fotos ${++hechas}/${conFoto.length}…`);
+        progreso(`Descargando fotos ${++hechas}/${total}…`);
       }
     };
     await Promise.all([trabajador(), trabajador(), trabajador()]);
+    Object.entries(porEvento).forEach(([id, arr]) => imagenes.set(+id, arr.filter(Boolean)));
   }
 
   // Agrupar por día
@@ -357,6 +362,29 @@ export async function generarInforme(sb, { desde, hasta, titulo, conFotos = true
     { size: 8 },
   );
 
+  /* ---------- Medicación ---------- */
+  const meds = md.data.filter((m) => m.estado === 'pendiente' || dias.some((f) => medActivoEn(m, f)));
+  const medsDia = (f) => md.data.filter((m) => medActivoEn(m, f));
+  if (meds.length) {
+    L.titulo('Medicación en el periodo');
+    L.tabla(
+      [{ t: 'Medicamento', w: 0.24 }, { t: 'Dosis y frecuencia', w: 0.24 }, { t: 'Vía', w: 0.09 },
+       { t: 'Periodo', w: 0.17 }, { t: 'Estado', w: 0.12 }, { t: 'Recetado por', w: 0.14 }],
+      meds.map((m) => [
+        m.nombre + (m.principio ? ` (${m.principio})` : ''),
+        [m.dosis, m.frecuencia].filter(Boolean).join(' · '),
+        m.via ? VIAS[m.via] || m.via : '',
+        m.inicio ? `${fechaCorta(m.inicio)} – ${m.fin ? fechaCorta(m.fin) : '...'}` : '',
+        ESTADOS_MED[m.estado]?.corto || m.estado,
+        m.prescrito_por || '',
+      ]),
+      { size: 8 },
+    );
+    meds.filter((m) => m.instrucciones || m.motivo).forEach((m) => {
+      L.texto(`${m.nombre}: ${[m.motivo ? 'Motivo: ' + m.motivo : null, m.instrucciones ? 'Uso: ' + m.instrucciones : null].filter(Boolean).join(' · ')}`, { size: 8.5, color: C.gris, after: 2 });
+    });
+  }
+
   /* ---------- Consultas y pruebas ---------- */
   if (consultas.length) {
     L.titulo('Consultas y pruebas del periodo');
@@ -394,6 +422,10 @@ export async function generarInforme(sb, { desde, hasta, titulo, conFotos = true
     const fase = faseInfo[f].fase;
     L.bandaDia(`${fechaLarga(f)}${fase ? '  ·  ' + faseTxt(f) : ''}`);
 
+    const mDia = medsDia(f);
+    if (mDia.length) {
+      L.texto(`Medicación: ${mDia.map((m) => [m.nombre, m.dosis, m.frecuencia].filter(Boolean).join(' ')).join(' | ')}`, { size: 9, color: C.verde, after: 2 });
+    }
     const consDia = consultas.filter((k) => k.fecha === f);
     if (consDia.length) {
       L.texto(`Consultas: ${consDia.map((k) => `${(TIPOS_CONSULTA[k.tipo] || TIPOS_CONSULTA.otro).txt} · ${k.titulo}`).join(' | ')} (detalle arriba)`, { size: 9, color: C.verde, after: 2 });
@@ -437,7 +469,7 @@ export async function generarInforme(sb, { desde, hasta, titulo, conFotos = true
       L.tabla(
         [{ t: 'Hora', w: 0.08 }, { t: 'Tipo', w: 0.12 }, { t: 'Detalle', w: 0.3 }, { t: 'Notas', w: 0.32 }, { t: 'Registró', w: 0.12 }, { t: 'Foto', w: 0.06 }],
         d.eventos.map((x) => [hhmm(x.hora), x.tipo === 'heces' ? 'Caca' : 'Vómito', detalleEvento(x), x.notas || '', x.autor || '',
-          !x.foto_path ? '' : fallidas.has(x.id) ? 'error' : conFotos ? 'abajo' : 'sí']),
+          !fotosDe(x).length ? '' : fallidas.has(x.id) ? `${fotosDe(x).length} (${fallidas.get(x.id)} error)` : String(fotosDe(x).length)]),
       );
     } else {
       L.texto('Sin deposiciones ni vómitos registrados.', { size: 9, color: C.gris, after: 4 });
@@ -455,10 +487,13 @@ export async function generarInforme(sb, { desde, hasta, titulo, conFotos = true
     }
 
     // Fotos
-    const fotos = d.eventos.filter((x) => imagenes.has(x.id)).map((x) => ({
-      img: imagenes.get(x.id),
-      pie: `${hhmm(x.hora)} · ${x.tipo === 'heces' ? 'Caca' : 'Vómito'}${detalleEvento(x) ? ' · ' + detalleEvento(x) : ''}`,
-    }));
+    const fotos = d.eventos.filter((x) => imagenes.get(x.id)?.length).flatMap((x) => {
+      const arr = imagenes.get(x.id);
+      return arr.map((img, i) => ({
+        img,
+        pie: `${hhmm(x.hora)} · ${x.tipo === 'heces' ? 'Caca' : 'Vómito'}${arr.length > 1 ? ` (${i + 1}/${arr.length})` : ''}${detalleEvento(x) ? ' · ' + detalleEvento(x) : ''}`,
+      }));
+    });
     if (fotos.length) L.fotos(fotos);
   }
 
@@ -466,5 +501,5 @@ export async function generarInforme(sb, { desde, hasta, titulo, conFotos = true
 
   progreso('Guardando PDF…');
   const bytes = await pdf.save();
-  return { bytes, nombre: `informe-mika-${desde}_${fin}.pdf`, fotos: imagenes.size, fotosFallidas: fallidas.size };
+  return { bytes, nombre: `informe-mika-${desde}_${fin}.pdf`, fotos: totalFotos, fotosFallidas: [...fallidas.values()].reduce((a, b) => a + b, 0) };
 }
